@@ -133,6 +133,8 @@ Map<String, dynamic> taskToRow(Task t, String userId) => {
       'id': t.id,
       'title': t.title,
       'due': t.due == null ? null : _day(t.due!),
+      'start_at': t.startAt?.toUtc().toIso8601String(),
+      'duration_minutes': t.duration?.inMinutes,
       'remind_at': t.remindAt?.toUtc().toIso8601String(),
       'done': t.done,
       'created_at': t.createdAt.toUtc().toIso8601String(),
@@ -148,6 +150,10 @@ RemoteTask taskFromRow(Map<String, dynamic> r) {
       id: r['id'] as String,
       title: r['title'] as String,
       due: due == null ? null : DateTime.parse(due),
+      startAt: _ts(r['start_at']),
+      duration: r['duration_minutes'] == null
+          ? null
+          : Duration(minutes: r['duration_minutes'] as int),
       remindAt: _ts(r['remind_at']),
       done: r['done'] as bool,
       createdAt: _ts(r['created_at'])!,

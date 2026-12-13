@@ -236,15 +236,32 @@ class _TodayTasks extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tasks = ref.watch(todayTasksProvider);
-    // Open tasks first so the preview shows what still needs doing.
-    final sorted = [...tasks.where((t) => !t.done), ...tasks.where((t) => t.done)];
+    final now = ref.watch(clockProvider)();
+    // Timed blocks first in time order, then anytime tasks, then done ones,
+    // so the preview reads as the day's plan.
+    final open = tasks.where((t) => !t.done).toList()
+      ..sort((a, b) {
+        if (a.isScheduled != b.isScheduled) return a.isScheduled ? -1 : 1;
+        if (a.isScheduled) return a.startAt!.compareTo(b.startAt!);
+        return 0;
+      });
+    final sorted = [...open, ...tasks.where((t) => t.done)];
     final preview = sorted.take(_previewCount).toList();
+    final current = open.where((t) =>
+        t.isScheduled && !t.startAt!.isAfter(now) && t.endAt!.isAfter(now));
+    final upcoming =
+        open.where((t) => t.isScheduled && t.startAt!.isAfter(now));
+    final spotlight = current.isNotEmpty
+        ? (label: 'Now', task: current.first)
+        : upcoming.isNotEmpty
+            ? (label: 'Next', task: upcoming.first)
+            : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
-          "Today's tasks",
+          "Today's plan",
           trailing: TextButton(
             onPressed: () {
               ref.read(taskFilterProvider.notifier).state = TaskFilter.today;
@@ -253,6 +270,8 @@ class _TodayTasks extends ConsumerWidget {
             child: const Text('View all'),
           ),
         ),
+        if (spotlight != null)
+          _Spotlight(label: spotlight.label, task: spotlight.task),
         if (preview.isEmpty)
           SectionCard(
             child: EmptyState(
@@ -278,6 +297,70 @@ class _TodayTasks extends ConsumerWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// "Now" / "Next" card for the time-blocked task in progress or coming up.
+class _Spotlight extends StatelessWidget {
+  final String label;
+  final Task task;
+
+  const _Spotlight({required this.label, required this.task});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final isNow = label == 'Now';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: isNow ? cs.primaryContainer : cs.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(AppTheme.borderRadiusLg),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppTheme.borderRadiusLg),
+          onTap: () => showEditTaskSheet(context, task),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Icon(isNow ? Icons.play_circle_fill : Icons.schedule,
+                    color: isNow ? cs.onPrimaryContainer : cs.primary),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                              color: isNow
+                                  ? cs.onPrimaryContainer
+                                  : cs.onSurfaceVariant)),
+                      Text(task.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                              color: isNow ? cs.onPrimaryContainer : null)),
+                      Text(formatBlock(context, task),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                              color: isNow
+                                  ? cs.onPrimaryContainer
+                                  : cs.onSurfaceVariant)),
+                    ],
+                  ),
+                ),
+                if (isNow)
+                  IconButton.filledTonal(
+                    tooltip: 'Start focus',
+                    icon: const Icon(Icons.timer_outlined),
+                    onPressed: () => context.go(Routes.focus),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -15,13 +15,18 @@ policy, and no secrets inside the app.
 | ✅ | Tasks (add, due dates, filters, swipe-delete + undo), focus timer, home score, insights, light/dark theme, local persistence, 25 tests |
 | ✅ | Bottom navigation shell, Android + iOS + web platform folders |
 | ✅ | Phase 1 (part 1): Supabase project + schema with RLS, email sign-in, two-way sync of tasks & focus sessions, task reminders, daily study alarm, kill-proof focus timer with "done" notification, release signing, env config, Settings screen |
-| ⏳ | Phase 1 (rest): drift database, Google sign-in, Sentry, GitHub Actions CI |
+| ✅ | Time planning (v1.2.0): start time + duration per task, "Next free slot", overlap warnings, reminder at start / 10 min before / custom, tap a task to edit, Home "Today's plan" with Now/Next card, tasks sorted in plan order (Supabase: `start_at`, `duration_minutes`) |
+| ✅ | App icon (adaptive + monochrome + notification icon), GitHub Actions CI (analyze, test, release APK build), 46 tests |
+| ⏳ | Phase 1 (rest): Sentry (needs a DSN), Google sign-in, drift database (deferred until data volume needs queries — see below) |
 | ⏳ | Phases 2–8 |
 
 ## Phases
 
 ### Phase 1 — Foundation (do first)
-- Local database: **drift** (SQLite) replacing shared_preferences
+- Local database: **drift** (SQLite) replacing shared_preferences — deferred:
+  current data (tasks, sessions) is small and fully synced to Supabase; move
+  to drift when Phase 2 brings thousands of rows (contributions, submissions,
+  timeline) that need indexed queries
 - Backend: **Supabase** (auth, Postgres with row-level security, realtime, storage, edge functions) — *pending decision*
 - Login (Google / email)
 - Local notifications: task reminders, daily study alarm, streak-at-risk alert

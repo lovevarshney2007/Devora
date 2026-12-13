@@ -10,6 +10,11 @@ class Task {
   final String id;
   final String title;
   final DateTime? due;
+
+  /// Planned time block ("when will I do this"). Null = anytime.
+  final DateTime? startAt;
+  final Duration? duration;
+
   final DateTime? remindAt;
   final bool done;
   final DateTime createdAt;
@@ -23,27 +28,55 @@ class Task {
     required this.title,
     required this.createdAt,
     this.due,
+    this.startAt,
+    this.duration,
     this.remindAt,
     this.done = false,
     this.completedAt,
     DateTime? updatedAt,
   }) : updatedAt = updatedAt ?? createdAt;
 
-  Task toggled(DateTime now) => Task(
-        id: id,
-        title: title,
-        due: due,
-        remindAt: remindAt,
-        createdAt: createdAt,
+  bool get isScheduled => startAt != null;
+
+  /// End of the planned block (start + duration, default 30 min).
+  DateTime? get endAt =>
+      startAt?.add(duration ?? const Duration(minutes: 30));
+
+  Task toggled(DateTime now) => copyWith(
         done: !done,
-        completedAt: done ? null : now,
+        completedAt: () => done ? null : now,
         updatedAt: now,
+      );
+
+  Task copyWith({
+    String? title,
+    DateTime? Function()? due,
+    DateTime? Function()? startAt,
+    Duration? Function()? duration,
+    DateTime? Function()? remindAt,
+    bool? done,
+    DateTime? Function()? completedAt,
+    DateTime? updatedAt,
+  }) =>
+      Task(
+        id: id,
+        title: title ?? this.title,
+        createdAt: createdAt,
+        due: due == null ? this.due : due(),
+        startAt: startAt == null ? this.startAt : startAt(),
+        duration: duration == null ? this.duration : duration(),
+        remindAt: remindAt == null ? this.remindAt : remindAt(),
+        done: done ?? this.done,
+        completedAt: completedAt == null ? this.completedAt : completedAt(),
+        updatedAt: updatedAt ?? this.updatedAt,
       );
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'title': title,
         'due': due?.toIso8601String(),
+        'startAt': startAt?.toIso8601String(),
+        'durationMin': duration?.inMinutes,
         'remindAt': remindAt?.toIso8601String(),
         'done': done,
         'createdAt': createdAt.toIso8601String(),
@@ -57,6 +90,10 @@ class Task {
         id: j['id'] as String,
         title: j['title'] as String,
         due: _date(j['due']),
+        startAt: _date(j['startAt']),
+        duration: j['durationMin'] == null
+            ? null
+            : Duration(minutes: j['durationMin'] as int),
         remindAt: _date(j['remindAt']),
         done: j['done'] as bool? ?? false,
         createdAt: DateTime.parse(j['createdAt'] as String),
@@ -114,15 +151,25 @@ class TasksNotifier extends Notifier<List<Task>> {
     }
   }
 
-  /// Returns false when [title] is blank.
-  bool add(String title, {DateTime? due, DateTime? remindAt}) {
+  /// Returns false when [title] is blank. A planned [startAt] also sets the
+  /// due date to that day.
+  bool add(
+    String title, {
+    DateTime? due,
+    DateTime? startAt,
+    Duration? duration,
+    DateTime? remindAt,
+  }) {
     final trimmed = title.trim();
     if (trimmed.isEmpty) return false;
     final now = _now;
+    final day = startAt ?? due;
     final task = Task(
       id: now.microsecondsSinceEpoch.toString(),
       title: trimmed,
-      due: due == null ? null : dateOnly(due),
+      due: day == null ? null : dateOnly(day),
+      startAt: startAt,
+      duration: startAt == null ? null : duration,
       remindAt: remindAt,
       createdAt: now,
     );
@@ -131,6 +178,28 @@ class TasksNotifier extends Notifier<List<Task>> {
       _notifications.requestPermission().then((_) => _syncReminder(task));
     }
     _sync.pushTask(task);
+    return true;
+  }
+
+  /// Saves an edited task. Returns false when the title is blank.
+  bool update(Task edited) {
+    final title = edited.title.trim();
+    if (title.isEmpty) return false;
+    final day = edited.startAt ?? edited.due;
+    final saved = edited.copyWith(
+      title: title,
+      due: () => day == null ? null : dateOnly(day),
+      duration: () => edited.startAt == null ? null : edited.duration,
+      updatedAt: _now,
+    );
+    if (!state.any((t) => t.id == saved.id)) return false;
+    _save([for (final t in state) t.id == saved.id ? saved : t]);
+    if (saved.remindAt != null) {
+      _notifications.requestPermission().then((_) => _syncReminder(saved));
+    } else {
+      _syncReminder(saved);
+    }
+    _sync.pushTask(saved);
     return true;
   }
 
@@ -161,16 +230,7 @@ class TasksNotifier extends Notifier<List<Task>> {
   }
 
   void restore(Task task, int index) {
-    final restored = Task(
-      id: task.id,
-      title: task.title,
-      due: task.due,
-      remindAt: task.remindAt,
-      done: task.done,
-      createdAt: task.createdAt,
-      completedAt: task.completedAt,
-      updatedAt: _now,
-    );
+    final restored = task.copyWith(updatedAt: _now);
     final list = [...state]..insert(index.clamp(0, state.length), restored);
     _save(list);
     _clearTombstone(task.id);
@@ -253,3 +313,94 @@ final todayTasksProvider = Provider<List<Task>>((ref) {
     return t.due == null || !t.due!.isAfter(today);
   }).toList();
 });
+
+/// Today's planned (time-blocked) tasks, earliest first.
+final todayPlanProvider = Provider<List<Task>>((ref) {
+  final today = dateOnly(ref.watch(clockProvider)());
+  final list = ref
+      .watch(tasksProvider)
+      .where((t) => t.startAt != null && dateOnly(t.startAt!) == today)
+      .toList()
+    ..sort((a, b) => a.startAt!.compareTo(b.startAt!));
+  return list;
+});
+
+/// Plan order: dated before undated, earlier day first, timed blocks by
+/// start before anytime tasks on the same day; ties keep creation order.
+int comparePlanOrder(Task a, Task b) {
+  final da = a.startAt != null ? dateOnly(a.startAt!) : a.due;
+  final db = b.startAt != null ? dateOnly(b.startAt!) : b.due;
+  if (da == null || db == null) {
+    if (da == null && db == null) return a.createdAt.compareTo(b.createdAt);
+    return da == null ? 1 : -1;
+  }
+  final byDay = da.compareTo(db);
+  if (byDay != 0) return byDay;
+  if (a.isScheduled != b.isScheduled) return a.isScheduled ? -1 : 1;
+  if (a.isScheduled) return a.startAt!.compareTo(b.startAt!);
+  return a.createdAt.compareTo(b.createdAt);
+}
+
+/// Whether two planned blocks overlap in time.
+bool blocksOverlap(Task a, Task b) =>
+    a.startAt != null &&
+    b.startAt != null &&
+    a.startAt!.isBefore(b.endAt!) &&
+    b.startAt!.isBefore(a.endAt!);
+
+/// Open planned tasks on [startAt]'s day whose block overlaps
+/// [startAt, startAt + duration), ignoring [exceptId].
+List<Task> conflictsWith(
+  List<Task> tasks, {
+  required DateTime startAt,
+  required Duration duration,
+  String? exceptId,
+}) {
+  final probe = Task(
+      id: '', title: '', createdAt: startAt, startAt: startAt, duration: duration);
+  return tasks
+      .where((t) => t.id != exceptId && !t.done && blocksOverlap(t, probe))
+      .toList();
+}
+
+DateTime _roundUp(DateTime t, Duration step) {
+  final ms = step.inMilliseconds;
+  final r = t.millisecondsSinceEpoch % ms;
+  return r == 0 ? t : t.add(Duration(milliseconds: ms - r));
+}
+
+/// Earliest start on [day] where a [duration] block fits between other open
+/// planned tasks, searching [dayStart]–[dayEnd] (hours) in 15-minute steps
+/// and never before [now]. Null when the day is full.
+DateTime? nextFreeSlot({
+  required List<Task> tasks,
+  required DateTime day,
+  required Duration duration,
+  required DateTime now,
+  int dayStart = 6,
+  int dayEnd = 23,
+  String? exceptId,
+}) {
+  const step = Duration(minutes: 15);
+  final d = dateOnly(day);
+  final open = DateTime(d.year, d.month, d.day, dayStart);
+  final close = DateTime(d.year, d.month, d.day, dayEnd);
+  var candidate = _roundUp(now.isAfter(open) ? now : open, step);
+  final blocks = tasks
+      .where((t) =>
+          t.id != exceptId &&
+          !t.done &&
+          t.startAt != null &&
+          dateOnly(t.startAt!) == d)
+      .toList()
+    ..sort((a, b) => a.startAt!.compareTo(b.startAt!));
+  while (!candidate.add(duration).isAfter(close)) {
+    final clash = conflictsWith(blocks, startAt: candidate, duration: duration);
+    if (clash.isEmpty) return candidate;
+    final latestEnd = clash
+        .map((t) => t.endAt!)
+        .reduce((a, b) => a.isAfter(b) ? a : b);
+    candidate = _roundUp(latestEnd, step);
+  }
+  return null;
+}

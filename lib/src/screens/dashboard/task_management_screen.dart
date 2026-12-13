@@ -13,7 +13,9 @@ class TaskManagementScreen extends ConsumerWidget {
     final theme = Theme.of(context);
     final filter = ref.watch(taskFilterProvider);
     final visible = ref.watch(filteredTasksProvider);
-    final open = visible.where((t) => !t.done).toList();
+    // Open tasks in plan order: by day, timed blocks by start time, then
+    // anytime tasks for that day; undated tasks last.
+    final open = visible.where((t) => !t.done).toList()..sort(comparePlanOrder);
     final done = visible.where((t) => t.done).toList();
     final allTasks = ref.watch(tasksProvider);
 

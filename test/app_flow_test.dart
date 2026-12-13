@@ -157,4 +157,63 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(NavigationBar), findsOneWidget);
   });
+
+  testWidgets('plan a task in the next free slot, then edit it', (t) async {
+    await pumpApp(t);
+    await t.tap(find.text('New task'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'Revise OS');
+    await t.tap(find.text('Next free slot'));
+    await t.pumpAndSettle();
+    // Fake clock is just after 18:00 on an empty day.
+    expect(find.textContaining(RegExp(r'^Starts 6:(00|15) PM$')), findsOneWidget);
+    await t.tap(find.text('1 h'));
+    await t.ensureVisible(find.text('10 min before'));
+    await t.tap(find.text('10 min before'));
+    await t.ensureVisible(find.widgetWithText(FilledButton, 'Add task').last);
+    await t.tap(find.widgetWithText(FilledButton, 'Add task').last);
+    await t.pumpAndSettle();
+
+    // Home shows the block as "Now" and in the plan.
+    expect(find.text("Today's plan"), findsOneWidget);
+    final block = RegExp(r'^6:(00|15) PM – 7:(00|15) PM$');
+    expect(find.text('Next').evaluate().length + find.text('Now').evaluate().length, 1);
+    expect(find.textContaining(block), findsNWidgets(2));
+
+    // A second task at the same time is flagged as overlapping.
+    await t.tap(find.text('New task'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'Call home');
+    await t.tap(find.text('Next free slot'));
+    await t.pumpAndSettle();
+    // The suggestion lands after the first block, so no overlap.
+    expect(find.textContaining(RegExp(r'^Starts 7:(00|15) PM$')), findsOneWidget);
+    expect(find.textContaining('Overlaps with'), findsNothing);
+    // Back out without saving (same as the Android back button).
+    Navigator.of(t.element(find.text('Next free slot'))).pop();
+    await t.pumpAndSettle();
+    expect(find.text('Call home'), findsNothing);
+
+    // Tap the tile to edit: sheet comes prefilled with Save + Delete.
+    await t.tap(find.text('Revise OS').last);
+    await t.pumpAndSettle();
+    expect(find.text('Edit task'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^Starts 6:(00|15) PM$')), findsOneWidget);
+    expect(find.text('Save changes'), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'Revise OS notes');
+    await t.ensureVisible(find.widgetWithText(FilledButton, 'Save changes'));
+    await t.tap(find.widgetWithText(FilledButton, 'Save changes'));
+    await t.pumpAndSettle();
+    expect(find.text('Revise OS notes'), findsNWidgets(2));
+
+    // Delete from the editor, with undo.
+    await t.tap(find.text('Revise OS notes').last);
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Delete task'));
+    await t.pumpAndSettle();
+    expect(find.text('Revise OS notes'), findsNothing);
+    await t.tap(find.text('Undo'));
+    await t.pumpAndSettle();
+    expect(find.text('Revise OS notes'), findsNWidgets(2));
+  });
 }

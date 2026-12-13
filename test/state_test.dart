@@ -361,4 +361,157 @@ void main() {
     expect(formatDuration(const Duration(minutes: 135)), '2h 15m');
     expect(formatClock(const Duration(minutes: 5, seconds: 7)), '05:07');
   });
+
+  group('Time blocks', () {
+    Task block(String id, int h, int m, int minutes, {bool done = false}) =>
+        Task(
+          id: id,
+          title: id,
+          createdAt: fixedNow,
+          startAt: DateTime(2026, 12, 13, h, m),
+          duration: Duration(minutes: minutes),
+          done: done,
+        );
+
+    test('add with startAt sets due to that day and keeps duration',
+        () async {
+      final h = await makeHarness();
+      h.c.read(tasksProvider.notifier).add('Study',
+          startAt: DateTime(2026, 12, 14, 9, 30),
+          duration: const Duration(minutes: 45));
+      final t = h.c.read(tasksProvider).single;
+      expect(t.due, DateTime(2026, 12, 14));
+      expect(t.endAt, DateTime(2026, 12, 14, 10, 15));
+    });
+
+    test('blocks without a duration last 30 minutes', () {
+      final t = Task(
+          id: 'a',
+          title: 'a',
+          createdAt: fixedNow,
+          startAt: DateTime(2026, 12, 13, 9));
+      expect(t.endAt, DateTime(2026, 12, 13, 9, 30));
+    });
+
+    test('conflictsWith finds overlaps, ignores touching, done and self', () {
+      final tasks = [
+        block('a', 11, 0, 60),
+        block('b', 12, 0, 30),
+        block('c', 11, 30, 30, done: true),
+      ];
+      List<String> ids(int h, int m, int mins, [String? except]) =>
+          conflictsWith(tasks,
+                  startAt: DateTime(2026, 12, 13, h, m),
+                  duration: Duration(minutes: mins),
+                  exceptId: except)
+              .map((t) => t.id)
+              .toList();
+      expect(ids(11, 30, 60), ['a', 'b']);
+      expect(ids(12, 30, 30), isEmpty); // touches b's end
+      expect(ids(10, 0, 60), isEmpty); // touches a's start
+      expect(ids(11, 0, 15, 'a'), isEmpty);
+    });
+
+    test('nextFreeSlot skips past blocks and never returns the past', () {
+      final tasks = [block('a', 10, 0, 60), block('b', 11, 0, 30)];
+      // now = 10:00 → a and b occupy 10:00–11:30.
+      expect(
+          nextFreeSlot(
+              tasks: tasks,
+              day: fixedNow,
+              duration: const Duration(minutes: 30),
+              now: fixedNow),
+          DateTime(2026, 12, 13, 11, 30));
+      // Rounds 10:07 up to the next quarter hour on an empty day.
+      expect(
+          nextFreeSlot(
+              tasks: const [],
+              day: fixedNow,
+              duration: const Duration(minutes: 30),
+              now: DateTime(2026, 12, 13, 10, 7)),
+          DateTime(2026, 12, 13, 10, 15));
+      // A future day starts at 6:00.
+      expect(
+          nextFreeSlot(
+              tasks: tasks,
+              day: DateTime(2026, 12, 14),
+              duration: const Duration(hours: 2),
+              now: fixedNow),
+          DateTime(2026, 12, 14, 6));
+      // Editing a block ignores itself.
+      expect(
+          nextFreeSlot(
+              tasks: tasks,
+              day: fixedNow,
+              duration: const Duration(minutes: 30),
+              now: fixedNow,
+              exceptId: 'a'),
+          DateTime(2026, 12, 13, 10));
+    });
+
+    test('nextFreeSlot returns null when the day is full', () {
+      expect(
+          nextFreeSlot(
+              tasks: const [],
+              day: fixedNow,
+              duration: const Duration(minutes: 30),
+              now: DateTime(2026, 12, 13, 22, 50)),
+          isNull);
+    });
+
+    test('update moves a block, reschedules its reminder and syncs date',
+        () async {
+      final h = await makeHarness();
+      final n = h.c.read(tasksProvider.notifier);
+      n.add('Gym',
+          startAt: DateTime(2026, 12, 13, 17),
+          duration: const Duration(minutes: 60),
+          remindAt: DateTime(2026, 12, 13, 16, 50));
+      final t = h.c.read(tasksProvider).single;
+      final moved = DateTime(2026, 12, 15, 7);
+      expect(
+          n.update(t.copyWith(
+              startAt: () => moved,
+              remindAt: () => moved.subtract(const Duration(minutes: 10)))),
+          isTrue);
+      await Future<void>.delayed(Duration.zero);
+      final saved = h.c.read(tasksProvider).single;
+      expect(saved.due, DateTime(2026, 12, 15));
+      expect(saved.updatedAt, h.now);
+      expect(h.notifications.scheduled[taskReminderId(t.id)],
+          DateTime(2026, 12, 15, 6, 50));
+
+      expect(n.update(saved.copyWith(title: '  ')), isFalse);
+      n.update(saved.copyWith(startAt: () => null, remindAt: () => null));
+      final cleared = h.c.read(tasksProvider).single;
+      expect(cleared.duration, isNull);
+      expect(h.notifications.scheduled.containsKey(taskReminderId(t.id)),
+          isFalse);
+    });
+
+    test('comparePlanOrder: day, then timed by start, then anytime, undated last',
+        () {
+      final anytime = Task(
+          id: 'any', title: 'any', createdAt: fixedNow, due: DateTime(2026, 12, 13));
+      final undated = Task(id: 'none', title: 'none', createdAt: fixedNow);
+      final tomorrow = Task(
+          id: 'tmr', title: 'tmr', createdAt: fixedNow, due: DateTime(2026, 12, 14));
+      final list = [undated, tomorrow, anytime, block('late', 15, 0, 30),
+          block('early', 8, 0, 30)]
+        ..sort(comparePlanOrder);
+      expect(list.map((t) => t.id), ['early', 'late', 'any', 'tmr', 'none']);
+    });
+
+    test('time block survives JSON and row mapping', () {
+      final t = block('a', 9, 15, 90);
+      final back = Task.fromJson(t.toJson());
+      expect(back.startAt, t.startAt);
+      expect(back.duration, t.duration);
+      final row = taskToRow(t, 'u');
+      expect(row['duration_minutes'], 90);
+      final fromRow = taskFromRow(row);
+      expect(fromRow.task.startAt, t.startAt);
+      expect(fromRow.task.duration, const Duration(minutes: 90));
+    });
+  });
 }
