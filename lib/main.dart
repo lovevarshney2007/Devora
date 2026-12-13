@@ -24,6 +24,7 @@ import 'package:devora/src/screens/settings/account_screen.dart';
 import 'package:devora/src/screens/settings/settings_screen.dart';
 import 'package:devora/src/screens/wake/wake_screen.dart';
 import 'package:devora/src/screens/goals/goals_screen.dart';
+import 'package:devora/src/screens/study/study_screen.dart';
 
 Future<void> main() async {
   if (Env.sentryDsn.isEmpty) return _start();
@@ -143,6 +144,10 @@ GoRouter createRouter() => GoRouter(
         GoRoute(
           path: Routes.goals,
           builder: (context, state) => const GoalsScreen(),
+        ),
+        GoRoute(
+          path: Routes.study,
+          builder: (context, state) => const StudyScreen(),
         ),
         GoRoute(
           path: Routes.settings,

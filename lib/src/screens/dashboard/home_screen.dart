@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:devora/themes/app_theme.dart';
 import 'package:devora/src/routes.dart';
 import 'package:devora/src/screens/goals/goals_screen.dart';
+import 'package:devora/src/screens/study/study_screen.dart' show examCountdown;
+import 'package:devora/src/state/study.dart';
 import 'package:devora/src/state/focus.dart';
 import 'package:devora/src/state/productivity.dart';
 import 'package:devora/src/state/storage.dart';
@@ -71,10 +73,13 @@ class HomeScreen extends ConsumerWidget {
           SizedBox(height: 24),
           _QuickActions(),
           SizedBox(height: 24),
+          _TodayTasks(),
+          SizedBox(height: 24),
           SectionHeader('Weekly goals'),
           GoalsSummaryCard(),
           SizedBox(height: 24),
-          _TodayTasks(),
+          SectionHeader('Tools'),
+          _Tools(),
           SizedBox(height: 24),
           _WeeklyFocus(),
         ],
@@ -415,6 +420,41 @@ class _WeeklyFocus extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _Tools extends ConsumerWidget {
+  const _Tools();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final exams = ref.watch(upcomingExamsProvider);
+    final now = ref.watch(clockProvider)();
+    final studySubtitle = exams.isEmpty
+        ? 'Sheets, subjects, attendance, playlists'
+        : '${exams.first.name}: ${examCountdown(exams.first.examAt!, now)}';
+    final tools = [
+      (Icons.menu_book_outlined, 'Study', studySubtitle, Routes.study),
+      (Icons.flag_outlined, 'Goals & level', 'Weekly targets, XP, review',
+          Routes.goals),
+    ];
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: Column(children: [
+        for (final (i, (icon, title, subtitle, route)) in tools.indexed) ...[
+          if (i > 0) const Divider(height: 1, indent: 72),
+          ListTile(
+            leading: Icon(icon),
+            title: Text(title),
+            subtitle: Text(subtitle,
+                maxLines: 1, overflow: TextOverflow.ellipsis),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push(route),
+          ),
+        ],
+      ]),
     );
   }
 }
