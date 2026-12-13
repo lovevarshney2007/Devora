@@ -1,0 +1,83 @@
+# Devora Roadmap
+
+Goal: one Android app that tracks a student's whole journey — study, coding,
+focus, academics, placement prep — alone and with friends/teams, and keeps
+them motivated with targets, streaks and reviews.
+
+Target platform: **Android first** (tested on moto g34 5G, Android 15).
+Production-ready means: signed release builds, crash reporting, CI, privacy
+policy, and no secrets inside the app.
+
+## Status
+
+| Done | What |
+|---|---|
+| ✅ | Tasks (add, due dates, filters, swipe-delete + undo), focus timer, home score, insights, light/dark theme, local persistence, 25 tests |
+| ✅ | Bottom navigation shell, Android + iOS + web platform folders |
+| ⏳ | Everything below |
+
+## Phases
+
+### Phase 1 — Foundation (do first)
+- Local database: **drift** (SQLite) replacing shared_preferences
+- Backend: **Supabase** (auth, Postgres with row-level security, realtime, storage, edge functions) — *pending decision*
+- Login (Google / email)
+- Local notifications: task reminders, daily study alarm, streak-at-risk alert
+  (`flutter_local_notifications`; Android 12+ exact alarms need permission)
+- Focus timer that survives the app being killed (wall-clock end time +
+  scheduled "session done" notification, Android foreground service)
+- Environment config: `--dart-define-from-file=env/dev.json` / `env/prod.json`
+  (real files gitignored, `env/example.json` committed)
+- Release signing (keystore kept outside git), Sentry/Crashlytics, GitHub Actions CI
+
+### Phase 2 — Integrations
+- **GitHub**: official GraphQL API (contribution calendar, commits, PRs) → real Dev Track
+- **LeetCode**: unofficial public GraphQL (`leetcode.com/graphql`) fetched by a
+  server function daily — may break if LeetCode changes it
+- Unified daily timeline + date-wise heatmaps
+
+### Phase 3 — Goals & motivation
+- Goals ("300 LeetCode by March", "4h focus/day") split into daily targets
+- Behind/ahead warnings, auto-suggested next target after achieving one
+- Streaks (with freeze), XP & levels, badges, Sunday weekly review
+
+### Phase 4 — Study content
+- **Sheets**: DSA/custom sheets with done / revise / notes per item, % complete
+- **Academics**: subjects, syllabus checklist, exam countdown, attendance, assignments
+- **YouTube playlists**: YouTube Data API v3 gives videos + durations. The API
+  can't read watch history, so progress = manual tick or in-app player tracking
+- **AKTU notes & study material**: upload PDFs to Supabase Storage, organised by
+  branch → semester → subject. Only upload material you have the right to share
+  (own notes, or with permission/licence); link out to other sites instead of
+  re-hosting their files.
+
+### Phase 5 — AI study assistant
+- Enter a topic → AI generates a **quiz** (MCQ with explanations) or a
+  **question sheet** (concept → interview → placement level)
+- Modes: understand the topic / interview prep / placement (aptitude, DSA, CS core)
+- Wrong answers feed back into a "revise" list and the topic's progress
+- Runs through a Supabase Edge Function that calls the Claude API — the API key
+  never ships in the app; per-user daily limits to control cost
+- Cache generated sets so popular topics are reused
+
+### Phase 6 — Social
+- Friends (add by username), compare streaks / focus / sheet %
+- Teams & study groups: shared sheets, who-completed-what, team leaderboard,
+  weekly team target, push notifications (FCM)
+
+### Phase 7 — Device tracking (Android only)
+- Per-app screen time via `UsageStatsManager` (user grants Usage Access)
+- Productive vs distracting time, focus-mode app blocking (Play policy review)
+- iOS cannot read raw screen time — iOS gets manual/in-app tracking only
+
+### Phase 8 — Admin panel
+- Web dashboard (Flutter web or Next.js) on the same Supabase backend
+- Manage users, uploaded notes/material (approve/reject), sheets, quiz content,
+  reports; admin role enforced by Supabase row-level security, not by the UI
+
+## Open decisions
+1. Supabase vs Firebase (recommended: Supabase)
+2. Admin panel tech: Flutter web (one codebase) vs Next.js
+3. AI provider/model and monthly budget
+4. Final Android applicationId (currently `com.devora.devora` — cannot change after Play Store release)
+5. Minimum Android version (default from Flutter; Android 15 device for testing)
