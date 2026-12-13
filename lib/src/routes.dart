@@ -9,4 +9,5 @@ abstract final class Routes {
   static const wake = '/wake';
   static const goals = '/goals';
   static const study = '/study';
+  static const quiz = '/quiz';
 }

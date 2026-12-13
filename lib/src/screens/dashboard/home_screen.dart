@@ -436,6 +436,8 @@ class _Tools extends ConsumerWidget {
         : '${exams.first.name}: ${examCountdown(exams.first.examAt!, now)}';
     final tools = [
       (Icons.menu_book_outlined, 'Study', studySubtitle, Routes.study),
+      (Icons.auto_awesome_outlined, 'AI quiz',
+          'Quiz yourself on any topic', Routes.quiz),
       (Icons.flag_outlined, 'Goals & level', 'Weekly targets, XP, review',
           Routes.goals),
     ];
