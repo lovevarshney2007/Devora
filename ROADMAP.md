@@ -14,7 +14,9 @@ policy, and no secrets inside the app.
 |---|---|
 | ✅ | Tasks (add, due dates, filters, swipe-delete + undo), focus timer, home score, insights, light/dark theme, local persistence, 25 tests |
 | ✅ | Bottom navigation shell, Android + iOS + web platform folders |
-| ⏳ | Everything below |
+| ✅ | Phase 1 (part 1): Supabase project + schema with RLS, email sign-in, two-way sync of tasks & focus sessions, task reminders, daily study alarm, kill-proof focus timer with "done" notification, release signing, env config, Settings screen |
+| ⏳ | Phase 1 (rest): drift database, Google sign-in, Sentry, GitHub Actions CI |
+| ⏳ | Phases 2–8 |
 
 ## Phases
 
@@ -56,7 +58,7 @@ policy, and no secrets inside the app.
   **question sheet** (concept → interview → placement level)
 - Modes: understand the topic / interview prep / placement (aptitude, DSA, CS core)
 - Wrong answers feed back into a "revise" list and the topic's progress
-- Runs through a Supabase Edge Function that calls the Claude API — the API key
+- Runs through a Supabase Edge Function that calls the Gemini API — the API key
   never ships in the app; per-user daily limits to control cost
 - Cache generated sets so popular topics are reused
 
@@ -75,9 +77,12 @@ policy, and no secrets inside the app.
 - Manage users, uploaded notes/material (approve/reject), sheets, quiz content,
   reports; admin role enforced by Supabase row-level security, not by the UI
 
-## Open decisions
-1. Supabase vs Firebase (recommended: Supabase)
-2. Admin panel tech: Flutter web (one codebase) vs Next.js
-3. AI provider/model and monthly budget
-4. Final Android applicationId (currently `com.devora.devora` — cannot change after Play Store release)
-5. Minimum Android version (default from Flutter; Android 15 device for testing)
+## Decisions (2026-12-13)
+1. Backend: **Supabase** — project `devora` (ref `owkypfogblugzaqiezfe`, ap-south-1, free plan)
+2. Admin panel: **Flutter web**
+3. AI: **Google Gemini API** (free tier), called only from a Supabase Edge Function; key stored as a function secret
+4. Study material: link to and credit source sites; only host files whose licence or owner allows redistribution
+
+## Still open
+1. Final Android applicationId (currently `com.devora.devora` — cannot change after Play Store release)
+2. Supabase email confirmation redirect (currently Supabase default; needs a deep link or hosted page)

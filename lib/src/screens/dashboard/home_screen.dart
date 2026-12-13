@@ -55,6 +55,11 @@ class HomeScreen extends ConsumerWidget {
                 .read(themeModeProvider.notifier)
                 .toggle(theme.brightness),
           ),
+          IconButton(
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: 'Settings',
+            onPressed: () => context.push(Routes.settings),
+          ),
           const SizedBox(width: 8),
         ],
       ),

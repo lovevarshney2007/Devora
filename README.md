@@ -1,17 +1,45 @@
-# devora
+# Devora
 
-A new Flutter project.
+Android-first productivity app for students: tasks with reminders, a focus
+timer, insights, and (coming) LeetCode/GitHub tracking, goals, sheets, AI quizzes.
+See [ROADMAP.md](ROADMAP.md).
 
-## Getting Started
+## Setup
 
-This project is a starting point for a Flutter application.
+```bash
+flutter pub get
+cp env/example.json env/dev.json   # fill in Supabase URL + publishable key
+```
 
-A few resources to get you started if this is your first Flutter project:
+`env/*.json` is gitignored. Builds without an env file run fully offline
+(no account/sync).
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+## Run / build
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```bash
+flutter run --dart-define-from-file=env/dev.json
+flutter build apk --release --dart-define-from-file=env/prod.json
+flutter test
+```
+
+## Release signing
+
+`android/key.properties` (gitignored) points at the upload keystore:
+
+```properties
+storePassword=...
+keyPassword=...
+keyAlias=upload
+storeFile=/absolute/path/to/devora-upload.jks
+```
+
+Without it, release builds are debug-signed (fine locally, never for the Play
+Store). **Back up the keystore and passwords** — losing them means you can't
+publish updates to the same Play Store listing.
+
+## Backend
+
+Supabase: `profiles`, `tasks`, `focus_sessions`, all with row-level security
+(users see only their own rows; `role = 'admin'` can read all for the admin
+panel). Secrets such as the Gemini API key belong in Edge Function secrets,
+never in this app.

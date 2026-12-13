@@ -119,6 +119,31 @@ class AppTheme {
           textStyle: textTheme.labelLarge,
         ),
       ),
+      // Selected segments use the brand primary, matching the nav indicator
+      // (Material's default is the secondary/green container).
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith((s) =>
+              s.contains(WidgetState.selected) ? cs.primaryContainer : null),
+          foregroundColor: WidgetStateProperty.resolveWith((s) =>
+              s.contains(WidgetState.selected) ? cs.onPrimaryContainer : null),
+        ),
+      ),
+      // AM/PM toggle defaults to the tertiary (green) container.
+      timePickerTheme: TimePickerThemeData(
+        dayPeriodColor: WidgetStateColor.resolveWith((s) =>
+            s.contains(WidgetState.selected)
+                ? cs.primaryContainer
+                : Colors.transparent),
+        dayPeriodTextColor: WidgetStateColor.resolveWith((s) =>
+            s.contains(WidgetState.selected)
+                ? cs.onPrimaryContainer
+                : cs.onSurfaceVariant),
+      ),
+      chipTheme: ChipThemeData(
+        selectedColor: cs.primaryContainer,
+        secondaryLabelStyle: TextStyle(color: cs.onPrimaryContainer),
+      ),
       snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: cs.surfaceContainer,

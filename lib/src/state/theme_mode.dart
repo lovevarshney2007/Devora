@@ -16,9 +16,12 @@ class ThemeModeNotifier extends Notifier<ThemeMode> {
   }
 
   /// Flips between light and dark based on what is currently shown.
-  void toggle(Brightness current) {
-    state = current == Brightness.dark ? ThemeMode.light : ThemeMode.dark;
-    ref.read(sharedPreferencesProvider).setString(_key, state.name);
+  void toggle(Brightness current) =>
+      set(current == Brightness.dark ? ThemeMode.light : ThemeMode.dark);
+
+  void set(ThemeMode mode) {
+    state = mode;
+    ref.read(sharedPreferencesProvider).setString(_key, mode.name);
   }
 }
 

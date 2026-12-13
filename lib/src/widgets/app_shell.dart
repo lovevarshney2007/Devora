@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:devora/src/state/focus.dart';
+import 'package:devora/src/state/sync.dart';
 
 /// Bottom-navigation shell shared by all top-level screens.
 class AppShell extends ConsumerStatefulWidget {
@@ -44,18 +45,16 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell> {
   late final AppLifecycleListener _lifecycle;
-  Stopwatch? _background;
 
   @override
   void initState() {
     super.initState();
-    // Keep the focus countdown honest while the app is backgrounded.
     _lifecycle = AppLifecycleListener(
-      onHide: () => _background = Stopwatch()..start(),
       onShow: () {
-        final away = _background?.elapsed;
-        _background = null;
-        if (away != null) ref.read(focusProvider.notifier).catchUp(away);
+        // The timer is wall-clock based; refresh it at once on return, and
+        // pick up changes made on other devices.
+        ref.read(focusProvider.notifier).tick();
+        ref.read(syncServiceProvider).syncAll();
       },
     );
   }
@@ -68,6 +67,14 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    // Sync whenever someone signs in (including a restored session at start).
+    ref.listen(authUserProvider, (prev, next) {
+      final before = prev?.valueOrNull?.id;
+      final now = next.valueOrNull?.id;
+      if (now != null && now != before) {
+        ref.read(syncServiceProvider).syncAll();
+      }
+    });
     final shell = widget.navigationShell;
     return Scaffold(
       body: shell,

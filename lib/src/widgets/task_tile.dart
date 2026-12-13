@@ -31,6 +31,10 @@ class TaskTile extends ConsumerWidget {
       };
     }
 
+    final reminder = task.remindAt != null && !task.done
+        ? TimeOfDay.fromDateTime(task.remindAt!).format(context)
+        : null;
+
     final tile = Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: CheckboxListTile(
@@ -46,18 +50,23 @@ class TaskTile extends ConsumerWidget {
             color: task.done ? cs.onSurfaceVariant : cs.onSurface,
           ),
         ),
-        subtitle: dueLabel == null
+        subtitle: dueLabel == null && reminder == null
             ? null
-            : Row(
+            : Wrap(
+                spacing: 12,
                 children: [
-                  Icon(Icons.event,
-                      size: 14, color: overdue ? cs.error : cs.onSurfaceVariant),
-                  const SizedBox(width: 4),
-                  Text(
-                    dueLabel,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                        color: overdue ? cs.error : cs.onSurfaceVariant),
-                  ),
+                  if (dueLabel != null)
+                    _Meta(
+                      icon: Icons.event,
+                      text: dueLabel,
+                      color: overdue ? cs.error : cs.onSurfaceVariant,
+                    ),
+                  if (reminder != null)
+                    _Meta(
+                      icon: Icons.notifications_none,
+                      text: reminder,
+                      color: cs.onSurfaceVariant,
+                    ),
                 ],
               ),
       ),
@@ -99,10 +108,33 @@ class TaskTile extends ConsumerWidget {
   }
 }
 
+class _Meta extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  final Color color;
+
+  const _Meta({required this.icon, required this.text, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: color),
+        const SizedBox(width: 4),
+        Text(text,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color)),
+      ],
+    );
+  }
+}
+
 /// Opens the "new task" bottom sheet.
 Future<void> showAddTaskSheet(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
+    // Cover the bottom navigation bar instead of sitting above it.
+    useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
     builder: (_) => const _AddTaskSheet(),
@@ -122,6 +154,7 @@ class _AddTaskSheetState extends ConsumerState<_AddTaskSheet> {
   final _controller = TextEditingController();
   _DuePreset _preset = _DuePreset.today;
   DateTime? _picked;
+  TimeOfDay? _remindTime;
   String? _error;
 
   @override
@@ -141,6 +174,9 @@ class _AddTaskSheetState extends ConsumerState<_AddTaskSheet> {
   }
 
   Future<void> _pickDate() async {
+    // Otherwise focus returns to the title field and the keyboard pops up
+    // over the sheet when the picker closes.
+    FocusManager.instance.primaryFocus?.unfocus();
     final today = dateOnly(ref.read(clockProvider)());
     final picked = await showDatePicker(
       context: context,
@@ -156,8 +192,32 @@ class _AddTaskSheetState extends ConsumerState<_AddTaskSheet> {
     }
   }
 
+  /// Reminder on the due date (today if undated); if that time has already
+  /// passed today, the next day.
+  DateTime? get _remindAt {
+    final t = _remindTime;
+    if (t == null) return null;
+    final now = ref.read(clockProvider)();
+    final day = _due ?? dateOnly(now);
+    var at = DateTime(day.year, day.month, day.day, t.hour, t.minute);
+    if (!at.isAfter(now)) at = at.add(const Duration(days: 1));
+    return at;
+  }
+
+  Future<void> _pickReminder() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _remindTime ?? const TimeOfDay(hour: 9, minute: 0),
+      helpText: 'Remind me at',
+    );
+    if (picked != null && mounted) setState(() => _remindTime = picked);
+  }
+
   void _submit() {
-    final ok = ref.read(tasksProvider.notifier).add(_controller.text, due: _due);
+    final ok = ref
+        .read(tasksProvider.notifier)
+        .add(_controller.text, due: _due, remindAt: _remindAt);
     if (!ok) {
       setState(() => _error = 'Give the task a name');
       return;
@@ -219,8 +279,33 @@ class _AddTaskSheetState extends ConsumerState<_AddTaskSheet> {
               ),
             ],
           ),
+          const SizedBox(height: 16),
+          Text('Reminder', style: theme.textTheme.labelLarge),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              InputChip(
+                avatar: const Icon(Icons.notifications_none, size: 18),
+                label: Text(_remindTime == null
+                    ? 'Add reminder'
+                    : _remindTime!.format(context)),
+                selected: _remindTime != null,
+                showCheckmark: false,
+                onPressed: _pickReminder,
+                onDeleted: _remindTime == null
+                    ? null
+                    : () => setState(() => _remindTime = null),
+                deleteButtonTooltipMessage: 'Remove reminder',
+              ),
+            ],
+          ),
           const SizedBox(height: 24),
-          FilledButton(onPressed: _submit, child: const Text('Add task')),
+          FilledButton(
+            onPressed: _submit,
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+            child: const Text('Add task'),
+          ),
         ],
       ),
     );

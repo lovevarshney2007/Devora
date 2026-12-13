@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,10 +13,13 @@ Future<void> pumpApp(WidgetTester tester, {Size size = const Size(400, 860)}) as
   addTearDown(tester.view.reset);
   SharedPreferences.setMockInitialValues({});
   final sp = await SharedPreferences.getInstance();
+  // Fixed start date that moves forward with the test's fake time.
+  final start = clock.now();
   await tester.pumpWidget(ProviderScope(
     overrides: [
       sharedPreferencesProvider.overrideWithValue(sp),
-      clockProvider.overrideWithValue(() => DateTime(2026, 12, 13, 18)),
+      clockProvider.overrideWithValue(
+          () => DateTime(2026, 12, 13, 18).add(clock.now().difference(start))),
     ],
     child: const DevoraApp(),
   ));
@@ -130,5 +134,27 @@ void main() {
     await t.pumpAndSettle();
     expect(Theme.of(t.element(find.byType(NavigationBar))).brightness,
         Brightness.dark);
+  });
+
+  testWidgets('settings: theme choice and daily reminder toggle', (t) async {
+    await pumpApp(t);
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+    expect(find.text('Daily study reminder'), findsOneWidget);
+    // No Supabase config in tests: account section is hidden.
+    expect(find.text('Account'), findsNothing);
+
+    await t.tap(find.byType(Switch));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Every day at'), findsOneWidget);
+
+    await t.tap(find.text('Dark'));
+    await t.pumpAndSettle();
+    expect(Theme.of(t.element(find.text('Settings'))).brightness,
+        Brightness.dark);
+
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsOneWidget);
   });
 }
