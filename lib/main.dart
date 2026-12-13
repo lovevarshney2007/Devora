@@ -23,6 +23,7 @@ import 'package:devora/src/screens/dashboard/insights_screen.dart';
 import 'package:devora/src/screens/settings/account_screen.dart';
 import 'package:devora/src/screens/settings/settings_screen.dart';
 import 'package:devora/src/screens/wake/wake_screen.dart';
+import 'package:devora/src/screens/goals/goals_screen.dart';
 
 Future<void> main() async {
   if (Env.sentryDsn.isEmpty) return _start();
@@ -139,6 +140,10 @@ GoRouter createRouter() => GoRouter(
           builder: (context, state) => const WakeScreen(),
         ),
         // Full-screen pages above the tab bar, with a back button.
+        GoRoute(
+          path: Routes.goals,
+          builder: (context, state) => const GoalsScreen(),
+        ),
         GoRoute(
           path: Routes.settings,
           builder: (context, state) => const SettingsScreen(),

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:devora/themes/app_theme.dart';
 import 'package:devora/src/routes.dart';
+import 'package:devora/src/screens/goals/goals_screen.dart';
 import 'package:devora/src/state/focus.dart';
 import 'package:devora/src/state/productivity.dart';
 import 'package:devora/src/state/storage.dart';
@@ -69,6 +70,9 @@ class HomeScreen extends ConsumerWidget {
           _ScoreCard(),
           SizedBox(height: 24),
           _QuickActions(),
+          SizedBox(height: 24),
+          SectionHeader('Weekly goals'),
+          GoalsSummaryCard(),
           SizedBox(height: 24),
           _TodayTasks(),
           SizedBox(height: 24),

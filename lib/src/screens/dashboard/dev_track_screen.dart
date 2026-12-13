@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:devora/themes/app_theme.dart';
+import 'package:devora/src/screens/goals/goals_screen.dart';
+import 'package:devora/src/state/goals.dart';
 import 'package:devora/src/services/dev_stats.dart';
 import 'package:devora/src/state/dev_track.dart';
 import 'package:devora/src/state/storage.dart';
@@ -69,7 +71,13 @@ class _DevTrackScreenState extends ConsumerState<DevTrackScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                 children: [
                   const _WeekSummary(),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 24),
+                  const SectionHeader('Weekly coding goals'),
+                  const GoalsSummaryCard(kinds: {
+                    GoalKind.leetcodeSolved,
+                    GoalKind.githubContributions,
+                  }),
+                  const SizedBox(height: 24),
                   if (s.leetcode.connected) ...[
                     _LeetcodeCard(state: s.leetcode),
                     const SizedBox(height: 16),

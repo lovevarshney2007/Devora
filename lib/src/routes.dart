@@ -7,4 +7,5 @@ abstract final class Routes {
   static const settings = '/settings';
   static const account = '/settings/account';
   static const wake = '/wake';
+  static const goals = '/goals';
 }

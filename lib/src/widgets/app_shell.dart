@@ -6,6 +6,8 @@ import 'package:devora/src/state/dev_track.dart';
 import 'package:devora/src/routes.dart';
 import 'package:devora/src/services/sleep_alarm.dart';
 import 'package:devora/src/state/focus.dart';
+import 'package:devora/src/state/goals.dart';
+import 'package:devora/src/state/storage.dart';
 import 'package:devora/src/state/sleep_alarm.dart';
 import 'package:devora/src/state/sync.dart';
 
@@ -63,6 +65,19 @@ class _AppShellState extends ConsumerState<AppShell> {
         ref.read(devTrackProvider.notifier).refresh(onlyIfStale: true);
         _checkWakeAlarm();
       },
+    );
+    // LeetCode only reports totals: remember the count at the start of each
+    // week so weekly "solved" goals can be measured.
+    ref.listenManual(
+      devTrackProvider.select((s) => s.leetcode.data?.solved),
+      (_, solved) {
+        if (solved != null) {
+          ref
+              .read(goalsProvider.notifier)
+              .recordLeetcode(ref.read(clockProvider)(), solved);
+        }
+      },
+      fireImmediately: true,
     );
     _sleepAlarm = ref.read(sleepAlarmServiceProvider)
       ..onOpenWake = _checkWakeAlarm;
