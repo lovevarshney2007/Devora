@@ -15,5 +15,13 @@ abstract final class Env {
   static bool get supabaseConfigured =>
       supabaseUrl.isNotEmpty && supabasePublishableKey.isNotEmpty;
 
+  /// Sentry DSN. Public by design (it only allows sending events). Empty
+  /// disables crash reporting.
+  static const sentryDsn = String.fromEnvironment('SENTRY_DSN');
+
+  /// Set to true for a one-off build that sends a test event at start-up
+  /// (used to verify the Sentry setup).
+  static const sentrySelfTest = bool.fromEnvironment('SENTRY_SELF_TEST');
+
   static bool get isProd => appEnv == 'prod';
 }

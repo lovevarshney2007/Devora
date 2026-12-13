@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -22,6 +23,27 @@ import 'package:devora/src/screens/settings/account_screen.dart';
 import 'package:devora/src/screens/settings/settings_screen.dart';
 
 Future<void> main() async {
+  if (Env.sentryDsn.isEmpty) return _start();
+  await SentryFlutter.init(
+    (o) {
+      o.dsn = Env.sentryDsn;
+      o.environment = Env.appEnv;
+      // No IPs, emails or other personal data in reports.
+      o.sendDefaultPii = false;
+      o.tracesSampleRate = Env.isProd ? 0.1 : 1.0;
+      o.debug = Env.sentrySelfTest;
+    },
+    appRunner: () async {
+      await _start();
+      if (Env.sentrySelfTest) {
+        await Sentry.captureMessage('Devora Sentry self-test',
+            level: SentryLevel.info);
+      }
+    },
+  );
+}
+
+Future<void> _start() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
 
@@ -46,14 +68,14 @@ Future<void> main() async {
     supabase = Supabase.instance.client;
   }
 
-  runApp(ProviderScope(
+  runApp(SentryWidget(child: ProviderScope(
     overrides: [
       sharedPreferencesProvider.overrideWithValue(prefs),
       notificationServiceProvider.overrideWithValue(notifications),
       supabaseClientProvider.overrideWithValue(supabase),
     ],
     child: const DevoraApp(),
-  ));
+  )));
 }
 
 class DevoraApp extends ConsumerStatefulWidget {

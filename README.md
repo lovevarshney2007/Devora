@@ -8,7 +8,7 @@ See [ROADMAP.md](ROADMAP.md).
 
 ```bash
 flutter pub get
-cp env/example.json env/dev.json   # fill in Supabase URL + publishable key
+cp env/example.json env/dev.json   # fill in Supabase URL + publishable key, optional SENTRY_DSN
 ```
 
 `env/*.json` is gitignored. Builds without an env file run fully offline
