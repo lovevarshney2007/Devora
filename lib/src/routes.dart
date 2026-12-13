@@ -10,4 +10,5 @@ abstract final class Routes {
   static const goals = '/goals';
   static const study = '/study';
   static const quiz = '/quiz';
+  static const screenTime = '/screen-time';
 }

@@ -96,5 +96,40 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "devora/screen_time")
+            .setMethodCallHandler { call, result ->
+                val c = applicationContext
+                when (call.method) {
+                    "hasAccess" -> result.success(ScreenTime.hasAccess(c))
+                    "openSettings" -> {
+                        startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                        result.success(null)
+                    }
+                    "usage" -> {
+                        if (!ScreenTime.hasAccess(c)) {
+                            result.error("no_access", "Usage access not granted", null)
+                        } else {
+                            val start = call.argument<Number>("start")!!.toLong()
+                            val end = call.argument<Number>("end")!!.toLong()
+                            // Event queries can take a moment: keep them off the UI thread.
+                            Thread {
+                                val data = try {
+                                    ScreenTime.usage(c, start, end)
+                                } catch (e: Exception) {
+                                    null
+                                }
+                                runOnUiThread {
+                                    if (data == null) {
+                                        result.error("failed", "Couldn't read usage", null)
+                                    } else {
+                                        result.success(data)
+                                    }
+                                }
+                            }.start()
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 }

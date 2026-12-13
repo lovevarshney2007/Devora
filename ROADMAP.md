@@ -20,8 +20,12 @@ policy, and no secrets inside the app.
 | ✅ | Phase 2 (part 1, v1.3.0): Dev Track with live GitHub contributions + LeetCode solved/difficulty/calendar (public data, no tokens, fetched on device, cached offline), streaks, heatmaps, weekly combined chart |
 | ✅ | Sentry crash reporting (v1.3.1, DSN from env, no PII)
 | 🧪 | Auto wake alarm (v1.4.0): screen-off inside a night window counts as sleep; rings after the chosen sleep length (capped at a latest wake time), repeats every N min until "I'm awake" in the app; native foreground service + alarm-clock alarms — device test pending |
+| ✅ | Phase 3 (v1.5.0): weekly goals (focus, tasks, LeetCode solved, GitHub contributions) with progress rings and on/behind pace, XP & levels, activity streak, last-week review; cards on Home and Dev Track — device test pending |
+| ✅ | Phase 4 (v1.5.0, local): Study hub — sheets (paste a list; done / revise / notes), subjects (attendance with "can miss N / attend N", syllabus checklist, exam countdown), YouTube playlist progress (manual ticks) — device test pending |
+| ✅ | Phase 5 (v1.5.0): AI quiz — Supabase Edge Function `quiz` calls Gemini (key only in function secrets, per-user daily limit), 3 modes, explanations, wrong answers → offline revise list — **needs `GEMINI_API_KEY` secret set**, device test pending |
+| ✅ | Phase 7 (v1.5.0, part): Screen time — per-app foreground time via UsageStatsManager (Usage access), today / yesterday / 7-day average, distracting apps (editable) — device test pending; app blocking not done |
 | ⏳ | Phase 1 (rest): Google sign-in, drift database (deferred until data volume needs queries — see below) |
-| ⏳ | Phases 2–8 |
+| ⏳ | Not done yet: streak freeze & badges (3), AKTU notes upload + study data sync to Supabase (4), Social/teams + FCM (6), focus-mode app blocking (7), admin panel (8) |
 
 ## Phases
 

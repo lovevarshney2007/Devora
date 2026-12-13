@@ -26,6 +26,8 @@ import 'package:devora/src/screens/wake/wake_screen.dart';
 import 'package:devora/src/screens/goals/goals_screen.dart';
 import 'package:devora/src/screens/study/study_screen.dart';
 import 'package:devora/src/screens/quiz/quiz_screen.dart';
+import 'package:devora/src/screens/screen_time/screen_time_screen.dart';
+import 'package:devora/src/state/screen_time.dart';
 
 Future<void> main() async {
   if (Env.sentryDsn.isEmpty) return _start();
@@ -83,6 +85,9 @@ Future<void> _start() async {
       sharedPreferencesProvider.overrideWithValue(prefs),
       notificationServiceProvider.overrideWithValue(notifications),
       sleepAlarmServiceProvider.overrideWithValue(sleepAlarm),
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+        screenTimeServiceProvider
+            .overrideWithValue(NativeScreenTimeService()),
       supabaseClientProvider.overrideWithValue(supabase),
     ],
     child: const DevoraApp(),
@@ -153,6 +158,10 @@ GoRouter createRouter() => GoRouter(
         GoRoute(
           path: Routes.quiz,
           builder: (context, state) => const QuizScreen(),
+        ),
+        GoRoute(
+          path: Routes.screenTime,
+          builder: (context, state) => const ScreenTimeScreen(),
         ),
         GoRoute(
           path: Routes.settings,

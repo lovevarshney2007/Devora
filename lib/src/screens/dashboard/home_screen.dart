@@ -440,6 +440,8 @@ class _Tools extends ConsumerWidget {
           'Quiz yourself on any topic', Routes.quiz),
       (Icons.flag_outlined, 'Goals & level', 'Weekly targets, XP, review',
           Routes.goals),
+      (Icons.hourglass_bottom, 'Screen time',
+          'Time per app, distracting apps', Routes.screenTime),
     ];
     return Card(
       margin: EdgeInsets.zero,
