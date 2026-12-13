@@ -29,6 +29,8 @@ object SleepAlarm {
     private const val ACTION_WINDOW_START = "com.devora.devora.SLEEP_WINDOW_START"
     private const val ACTION_WINDOW_END = "com.devora.devora.SLEEP_WINDOW_END"
     private const val ACTION_WAKE = "com.devora.devora.SLEEP_WAKE"
+    // Separate slot so arming on screen-off can't overwrite a pending test.
+    private const val ACTION_TEST = "com.devora.devora.SLEEP_TEST"
     private const val CH_RING = "wake_alarm"
     const val CH_WATCH = "sleep_watch"
     private const val NOTIF_RING = 9001
@@ -189,6 +191,7 @@ object SleepAlarm {
 
     fun dismiss(c: Context, restartMonitor: Boolean = true) {
         cancel(c, ACTION_WAKE)
+        cancel(c, ACTION_TEST)
         prefs(c).edit()
             .putBoolean("ringing", false)
             .putLong("armedAt", 0L)
@@ -223,19 +226,20 @@ object SleepAlarm {
         }
     }
 
-    private fun alarmClock(c: Context, at: Long) {
-        if (!canExact(c)) return exact(c, at, ACTION_WAKE)
+    private fun alarmClock(c: Context, at: Long, action: String = ACTION_WAKE) {
+        if (!canExact(c)) return exact(c, at, action)
         val show = PendingIntent.getActivity(
             c, 2, Intent(c, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        am(c).setAlarmClock(AlarmManager.AlarmClockInfo(at, show), pi(c, ACTION_WAKE))
+        am(c).setAlarmClock(AlarmManager.AlarmClockInfo(at, show), pi(c, action))
     }
 
     private fun cancel(c: Context, action: String) = am(c).cancel(pi(c, action))
 
     /** Rings once after [delayMs], for "Test alarm" in Settings. */
-    fun test(c: Context, delayMs: Long) = alarmClock(c, System.currentTimeMillis() + delayMs)
+    fun test(c: Context, delayMs: Long) =
+        alarmClock(c, System.currentTimeMillis() + delayMs, ACTION_TEST)
 
     fun ensureChannels(c: Context) {
         if (Build.VERSION.SDK_INT < 26) return
@@ -279,7 +283,7 @@ object SleepAlarm {
                 startMonitor(c)
             }
             ACTION_WINDOW_END -> SleepMonitorService.windowEnded(c)
-            ACTION_WAKE -> ring(c)
+            ACTION_WAKE, ACTION_TEST -> ring(c)
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 if (isRinging(c)) {
                     alarmClock(c, System.currentTimeMillis() + 5_000L)
