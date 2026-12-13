@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:devora/src/config/env.dart';
 import 'package:devora/src/routes.dart';
 import 'package:devora/src/services/notifications.dart';
+import 'package:devora/src/services/sleep_alarm.dart';
+import 'package:devora/src/state/sleep_alarm.dart';
 import 'package:devora/src/state/study_reminder.dart';
 import 'package:devora/src/state/sync.dart';
 import 'package:devora/src/state/theme_mode.dart';
@@ -27,6 +29,9 @@ class SettingsScreen extends ConsumerWidget {
           ],
           const SectionHeader('Reminders'),
           const _RemindersCard(),
+          const SizedBox(height: 24),
+          const SectionHeader('Auto wake alarm'),
+          const _WakeAlarmCard(),
           const SizedBox(height: 24),
           const SectionHeader('Appearance'),
           const _ThemeCard(),
@@ -214,3 +219,220 @@ class _ThemeCard extends ConsumerWidget {
     );
   }
 }
+
+TimeOfDay _tod(int min) => TimeOfDay(hour: min ~/ 60, minute: min % 60);
+int _min(TimeOfDay t) => t.hour * 60 + t.minute;
+
+String _hours(int min) =>
+    min % 60 == 0 ? '${min ~/ 60} h' : '${min ~/ 60}h ${min % 60}m';
+
+/// Rings after N hours of sleep, counted from when the screen went off
+/// inside the night window — for nights you forget to set an alarm.
+class _WakeAlarmCard extends ConsumerWidget {
+  const _WakeAlarmCard();
+
+  static const _sleepOptions = [300, 360, 420, 480];
+  static const _intervalOptions = [2, 5, 10];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cfg = ref.watch(sleepAlarmProvider);
+    final n = ref.read(sleepAlarmProvider.notifier);
+    final status = ref.watch(sleepAlarmStatusProvider).valueOrNull;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+
+    Future<void> save(SleepAlarmConfig c) async {
+      final ok = await n.set(c);
+      if (!ok && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Notifications are blocked. Allow them in system '
+              'settings so the alarm can ring.'),
+        ));
+      }
+    }
+
+    Future<void> pick(int current, String help,
+        SleepAlarmConfig Function(int) apply) async {
+      final t = await showTimePicker(
+          context: context, initialTime: _tod(current), helpText: help);
+      if (t != null) await save(apply(_min(t)));
+    }
+
+    // Example: falling asleep 30 min into the window.
+    final exampleStart = DateTime(2000, 1, 1, cfg.startMin ~/ 60,
+            cfg.startMin % 60)
+        .add(const Duration(hours: 2));
+    final exampleWake = cfg.wakeTimeFor(exampleStart);
+
+    final String statusText;
+    if (!cfg.enabled) {
+      statusText = 'Off';
+    } else if (status?.armedAt != null) {
+      statusText =
+          'Alarm set for ${TimeOfDay.fromDateTime(status!.armedAt!).format(context)}';
+    } else if (status?.monitoring == true) {
+      statusText = 'Watching — the alarm is set when your screen goes off';
+    } else {
+      statusText = 'Starts watching at ${_tod(cfg.startMin).format(context)}';
+    }
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SwitchListTile(
+            secondary: const Icon(Icons.bedtime_outlined),
+            title: const Text('Wake me after sleep'),
+            subtitle: Text(statusText),
+            value: cfg.enabled,
+            onChanged: (v) => save(cfg.copyWith(enabled: v)),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(
+              'If your screen turns off between '
+              '${_tod(cfg.startMin).format(context)} and '
+              '${_tod(cfg.endMin).format(context)}, Devora counts that as '
+              'falling asleep and rings ${_hours(cfg.sleepMin)} later'
+              '${cfg.latestMin >= 0 ? ' (no later than ${_tod(cfg.latestMin).format(context)})' : ''}. '
+              'Using your phone again resets the count. '
+              '${exampleWake == null ? '' : 'Asleep at ${TimeOfDay.fromDateTime(exampleStart).format(context)} → alarm at ${TimeOfDay.fromDateTime(exampleWake).format(context)}.'}',
+              style: theme.textTheme.bodySmall
+                  ?.copyWith(color: cs.onSurfaceVariant),
+            ),
+          ),
+          const Divider(height: 1),
+          ListTile(
+            enabled: cfg.enabled,
+            leading: const Icon(Icons.nights_stay_outlined),
+            title: const Text('Night window'),
+            subtitle: const Text('When screen-off means sleep'),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextButton(
+                  onPressed: cfg.enabled
+                      ? () => pick(cfg.startMin, 'Watch from',
+                          (m) => cfg.copyWith(startMin: m))
+                      : null,
+                  child: Text(_tod(cfg.startMin).format(context)),
+                ),
+                const Text('–'),
+                TextButton(
+                  onPressed: cfg.enabled
+                      ? () => pick(cfg.endMin, 'Watch until',
+                          (m) => cfg.copyWith(endMin: m))
+                      : null,
+                  child: Text(_tod(cfg.endMin).format(context)),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: Text('Sleep length', style: theme.textTheme.labelLarge),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final m in _sleepOptions)
+                  ChoiceChip(
+                    label: Text(_hours(m)),
+                    selected: cfg.sleepMin == m,
+                    showCheckmark: false,
+                    onSelected: cfg.enabled
+                        ? (_) => save(cfg.copyWith(sleepMin: m))
+                        : null,
+                  ),
+              ],
+            ),
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.wb_twilight),
+            title: const Text('Wake no later than'),
+            subtitle: Text(cfg.latestMin >= 0
+                ? _tod(cfg.latestMin).format(context)
+                : 'No limit'),
+            value: cfg.latestMin >= 0,
+            onChanged: cfg.enabled
+                ? (v) => v
+                    ? pick(8 * 60, 'Wake no later than',
+                        (m) => cfg.copyWith(latestMin: m))
+                    : save(cfg.copyWith(latestMin: -1))
+                : null,
+          ),
+          if (cfg.latestMin >= 0)
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: TextButton(
+                  onPressed: cfg.enabled
+                      ? () => pick(cfg.latestMin, 'Wake no later than',
+                          (m) => cfg.copyWith(latestMin: m))
+                      : null,
+                  child: const Text('Change time'),
+                ),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: Text('Ring again every', style: theme.textTheme.labelLarge),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                for (final m in _intervalOptions)
+                  ChoiceChip(
+                    label: Text('$m min'),
+                    selected: cfg.intervalMin == m,
+                    showCheckmark: false,
+                    onSelected: cfg.enabled
+                        ? (_) => save(cfg.copyWith(intervalMin: m))
+                        : null,
+                  ),
+              ],
+            ),
+          ),
+          if (cfg.enabled && status != null && !status.canFullScreen) ...[
+            const Divider(height: 1),
+            ListTile(
+              leading: Icon(Icons.screen_lock_portrait_outlined, color: cs.error),
+              title: const Text('Show alarm over the lock screen'),
+              subtitle: const Text('Without this the alarm only shows as a '
+                  'notification.'),
+              trailing: TextButton(
+                onPressed: () =>
+                    ref.read(sleepAlarmServiceProvider).openFullScreenSettings(),
+                child: const Text('Allow'),
+              ),
+            ),
+          ],
+          const Divider(height: 1),
+          ListTile(
+            enabled: cfg.enabled,
+            leading: const Icon(Icons.play_circle_outline),
+            title: const Text('Test the alarm'),
+            subtitle: const Text('Rings in 10 seconds — lock your phone to '
+                'see it'),
+            onTap: () async {
+              await ref.read(sleepAlarmServiceProvider).test(delaySec: 10);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text('Test alarm rings in 10 seconds')));
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+

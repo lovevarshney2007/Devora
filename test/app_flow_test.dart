@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:devora/main.dart';
+import 'package:devora/src/screens/settings/settings_screen.dart';
 import 'package:devora/src/state/storage.dart';
 
 Future<void> pumpApp(WidgetTester tester, {Size size = const Size(400, 860)}) async {
@@ -144,10 +145,18 @@ void main() {
     // No Supabase config in tests: account section is hidden.
     expect(find.text('Account'), findsNothing);
 
-    await t.tap(find.byType(Switch));
+    await t.tap(find.widgetWithText(SwitchListTile, 'Daily study reminder'));
     await t.pumpAndSettle();
     expect(find.textContaining('Every day at'), findsOneWidget);
 
+    await t.scrollUntilVisible(find.text('Dark'), 300,
+        scrollable: find
+            .descendant(
+                of: find.byType(SettingsScreen),
+                matching: find.byType(Scrollable))
+            .first);
+    await t.ensureVisible(find.text('Dark'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Dark'));
     await t.pumpAndSettle();
     expect(Theme.of(t.element(find.text('Settings'))).brightness,

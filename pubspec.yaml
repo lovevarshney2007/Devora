@@ -1,7 +1,7 @@
 name: devora
 description: Devora productivity suite — tasks, focus timer, dev tracking and insights.
 publish_to: 'none'
-version: 1.3.1+5
+version: 1.4.0+6
 
 environment:
   sdk: '>=3.0.0 <4.0.0'

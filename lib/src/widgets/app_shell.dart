@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:devora/src/state/dev_track.dart';
+import 'package:devora/src/routes.dart';
+import 'package:devora/src/services/sleep_alarm.dart';
 import 'package:devora/src/state/focus.dart';
+import 'package:devora/src/state/sleep_alarm.dart';
 import 'package:devora/src/state/sync.dart';
 
 /// Bottom-navigation shell shared by all top-level screens.
@@ -46,6 +49,7 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell> {
   late final AppLifecycleListener _lifecycle;
+  late final SleepAlarmService _sleepAlarm;
 
   @override
   void initState() {
@@ -57,12 +61,33 @@ class _AppShellState extends ConsumerState<AppShell> {
         ref.read(focusProvider.notifier).tick();
         ref.read(syncServiceProvider).syncAll();
         ref.read(devTrackProvider.notifier).refresh(onlyIfStale: true);
+        _checkWakeAlarm();
       },
     );
+    _sleepAlarm = ref.read(sleepAlarmServiceProvider)
+      ..onOpenWake = _checkWakeAlarm;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Re-apply saved settings so schedules survive app updates.
+      ref.read(sleepAlarmProvider.notifier).resync();
+      _checkWakeAlarm();
+    });
+  }
+
+  /// Opens the wake-up screen while the auto wake alarm is ringing.
+  Future<void> _checkWakeAlarm() async {
+    final status = await _sleepAlarm.status();
+    if (!mounted) return;
+    ref.invalidate(sleepAlarmStatusProvider);
+    if (!status.ringing) return;
+    final router = GoRouter.of(context);
+    if (router.routerDelegate.currentConfiguration.uri.path != Routes.wake) {
+      router.push(Routes.wake);
+    }
   }
 
   @override
   void dispose() {
+    _sleepAlarm.onOpenWake = null;
     _lifecycle.dispose();
     super.dispose();
   }

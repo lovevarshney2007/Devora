@@ -10,6 +10,7 @@ import 'package:devora/themes/app_theme.dart';
 import 'package:devora/src/config/env.dart';
 import 'package:devora/src/routes.dart';
 import 'package:devora/src/services/notifications.dart';
+import 'package:devora/src/services/sleep_alarm.dart';
 import 'package:devora/src/state/storage.dart';
 import 'package:devora/src/state/sync.dart';
 import 'package:devora/src/state/theme_mode.dart';
@@ -21,6 +22,7 @@ import 'package:devora/src/screens/dashboard/dev_track_screen.dart';
 import 'package:devora/src/screens/dashboard/insights_screen.dart';
 import 'package:devora/src/screens/settings/account_screen.dart';
 import 'package:devora/src/screens/settings/settings_screen.dart';
+import 'package:devora/src/screens/wake/wake_screen.dart';
 
 Future<void> main() async {
   if (Env.sentryDsn.isEmpty) return _start();
@@ -59,6 +61,11 @@ Future<void> _start() async {
     }
   }
 
+  final SleepAlarmService sleepAlarm =
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+          ? NativeSleepAlarmService()
+          : NoopSleepAlarmService();
+
   SupabaseClient? supabase;
   if (Env.supabaseConfigured) {
     await Supabase.initialize(
@@ -72,6 +79,7 @@ Future<void> _start() async {
     overrides: [
       sharedPreferencesProvider.overrideWithValue(prefs),
       notificationServiceProvider.overrideWithValue(notifications),
+      sleepAlarmServiceProvider.overrideWithValue(sleepAlarm),
       supabaseClientProvider.overrideWithValue(supabase),
     ],
     child: const DevoraApp(),
@@ -125,6 +133,10 @@ GoRouter createRouter() => GoRouter(
                 GoRoute(path: path, builder: (context, state) => screen),
               ]),
           ],
+        ),
+        GoRoute(
+          path: Routes.wake,
+          builder: (context, state) => const WakeScreen(),
         ),
         // Full-screen pages above the tab bar, with a back button.
         GoRoute(

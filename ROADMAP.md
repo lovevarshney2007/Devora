@@ -19,6 +19,7 @@ policy, and no secrets inside the app.
 | ✅ | App icon (adaptive + monochrome + notification icon), GitHub Actions CI (analyze, test, release APK build), 46 tests |
 | ✅ | Phase 2 (part 1, v1.3.0): Dev Track with live GitHub contributions + LeetCode solved/difficulty/calendar (public data, no tokens, fetched on device, cached offline), streaks, heatmaps, weekly combined chart |
 | ✅ | Sentry crash reporting (v1.3.1, DSN from env, no PII)
+| 🧪 | Auto wake alarm (v1.4.0): screen-off inside a night window counts as sleep; rings after the chosen sleep length (capped at a latest wake time), repeats every N min until "I'm awake" in the app; native foreground service + alarm-clock alarms — device test pending |
 | ⏳ | Phase 1 (rest): Google sign-in, drift database (deferred until data volume needs queries — see below) |
 | ⏳ | Phases 2–8 |
 
