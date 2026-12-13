@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:devora/src/state/dev_track.dart';
 import 'package:devora/src/state/focus.dart';
 import 'package:devora/src/state/sync.dart';
 
@@ -55,6 +56,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         // pick up changes made on other devices.
         ref.read(focusProvider.notifier).tick();
         ref.read(syncServiceProvider).syncAll();
+        ref.read(devTrackProvider.notifier).refresh(onlyIfStale: true);
       },
     );
   }

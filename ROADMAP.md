@@ -17,6 +17,7 @@ policy, and no secrets inside the app.
 | ✅ | Phase 1 (part 1): Supabase project + schema with RLS, email sign-in, two-way sync of tasks & focus sessions, task reminders, daily study alarm, kill-proof focus timer with "done" notification, release signing, env config, Settings screen |
 | ✅ | Time planning (v1.2.0): start time + duration per task, "Next free slot", overlap warnings, reminder at start / 10 min before / custom, tap a task to edit, Home "Today's plan" with Now/Next card, tasks sorted in plan order (Supabase: `start_at`, `duration_minutes`) |
 | ✅ | App icon (adaptive + monochrome + notification icon), GitHub Actions CI (analyze, test, release APK build), 46 tests |
+| ✅ | Phase 2 (part 1, v1.3.0): Dev Track with live GitHub contributions + LeetCode solved/difficulty/calendar (public data, no tokens, fetched on device, cached offline), streaks, heatmaps, weekly combined chart |
 | ⏳ | Phase 1 (rest): Sentry (needs a DSN), Google sign-in, drift database (deferred until data volume needs queries — see below) |
 | ⏳ | Phases 2–8 |
 
