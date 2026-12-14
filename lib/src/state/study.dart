@@ -2,8 +2,10 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'storage.dart';
+import 'sync.dart';
 
 String newId() =>
     '${DateTime.now().microsecondsSinceEpoch}${math.Random().nextInt(1000)}';
@@ -51,10 +53,9 @@ class SheetItem {
   factory SheetItem.fromJson(Map<String, dynamic> j) => SheetItem(
         id: j['id'] as String,
         title: j['title'] as String,
-        status: ItemStatus.values
-                .where((s) => s.name == j['status'])
-                .firstOrNull ??
-            ItemStatus.todo,
+        status:
+            ItemStatus.values.where((s) => s.name == j['status']).firstOrNull ??
+                ItemStatus.todo,
         note: j['note'] as String? ?? '',
       );
 }
@@ -64,13 +65,15 @@ class StudySheet {
   final String name;
   final List<SheetItem> items;
 
-  const StudySheet({required this.id, required this.name, this.items = const []});
+  const StudySheet(
+      {required this.id, required this.name, this.items = const []});
 
   int count(ItemStatus s) => items.where((i) => i.status == s).length;
-  double get progress => items.isEmpty ? 0 : count(ItemStatus.done) / items.length;
+  double get progress =>
+      items.isEmpty ? 0 : count(ItemStatus.done) / items.length;
 
-  StudySheet copyWith({String? name, List<SheetItem>? items}) => StudySheet(
-      id: id, name: name ?? this.name, items: items ?? this.items);
+  StudySheet copyWith({String? name, List<SheetItem>? items}) =>
+      StudySheet(id: id, name: name ?? this.name, items: items ?? this.items);
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -88,12 +91,24 @@ class StudySheet {
       );
 }
 
-/// A list of things persisted as JSON in prefs under [key].
-abstract class _JsonListNotifier<T> extends Notifier<List<T>> {
+/// A list of things persisted as JSON in prefs under [key], and synced to
+/// Supabase (`user_docs`, one row per item) when signed in. When each item
+/// last changed and which were deleted are kept beside the list, so the
+/// item JSON itself stays unchanged.
+abstract class JsonListNotifier<T> extends Notifier<List<T>> {
   String get key;
+
+  /// `user_docs.kind` for this list.
+  String get kind;
   T fromJson(Map<String, dynamic> j);
   Map<String, dynamic> toJson(T t);
   String idOf(T t);
+
+  String get _metaKey => '$key.updated';
+  String get _tombKey => '$key.deleted';
+
+  SharedPreferences get _prefs => ref.read(sharedPreferencesProvider);
+  DateTime _now() => ref.read(clockProvider)();
 
   @override
   List<T> build() {
@@ -109,23 +124,101 @@ abstract class _JsonListNotifier<T> extends Notifier<List<T>> {
     }
   }
 
-  void _set(List<T> v) {
-    state = v;
-    ref
-        .read(sharedPreferencesProvider)
-        .setString(key, jsonEncode([for (final t in v) toJson(t)]));
+  Map<String, DateTime> _readTimes(String k) {
+    final raw = _prefs.getString(k);
+    if (raw == null) return {};
+    try {
+      return {
+        for (final e in (jsonDecode(raw) as Map<String, dynamic>).entries)
+          e.key: DateTime.parse(e.value as String),
+      };
+    } catch (_) {
+      return {};
+    }
   }
 
-  void add(T t) => _set([...state, t]);
-  void put(T t) =>
-      _set([for (final x in state) idOf(x) == idOf(t) ? t : x]);
-  void remove(String id) => _set([for (final x in state) if (idOf(x) != id) x]);
+  void _writeTimes(String k, Map<String, DateTime> m) => _prefs.setString(
+      k,
+      jsonEncode(
+          {for (final e in m.entries) e.key: e.value.toIso8601String()}));
+
+  void _set(List<T> v) {
+    state = v;
+    _prefs.setString(key, jsonEncode([for (final t in v) toJson(t)]));
+  }
+
+  void _changed(T t) {
+    final at = _now();
+    final meta = _readTimes(_metaKey)..[idOf(t)] = at;
+    _writeTimes(_metaKey, meta);
+    ref.read(syncServiceProvider).pushDoc(kind, Doc(idOf(t), toJson(t), at));
+  }
+
+  void add(T t) {
+    _set([...state, t]);
+    _changed(t);
+  }
+
+  void put(T t) {
+    _set([for (final x in state) idOf(x) == idOf(t) ? t : x]);
+    _changed(t);
+  }
+
+  void remove(String id) {
+    _set([
+      for (final x in state)
+        if (idOf(x) != id) x
+    ]);
+    final at = _now();
+    _writeTimes(_metaKey, _readTimes(_metaKey)..remove(id));
+    _writeTimes(_tombKey, _readTimes(_tombKey)..[id] = at);
+    ref.read(syncServiceProvider).pushDocDelete(kind, id, at);
+  }
+
   T? byId(String id) => state.where((x) => idOf(x) == id).firstOrNull;
+
+  // ---- sync
+
+  /// Items saved before sync existed count as changed at the epoch, so any
+  /// server copy wins and items the server lacks are uploaded.
+  List<Doc> docs() {
+    final meta = _readTimes(_metaKey);
+    return [
+      for (final t in state)
+        Doc(idOf(t), toJson(t),
+            meta[idOf(t)] ?? DateTime.fromMillisecondsSinceEpoch(0)),
+    ];
+  }
+
+  Map<String, DateTime> tombstones() => _readTimes(_tombKey);
+
+  void replaceDocs(List<Doc> docs) {
+    final items = <T>[];
+    final meta = <String, DateTime>{};
+    for (final d in docs) {
+      try {
+        items.add(fromJson(d.data));
+        meta[d.id] = d.updatedAt;
+      } catch (_) {
+        // A row this version can't read: leave it on the server.
+      }
+    }
+    _set(items);
+    _writeTimes(_metaKey, meta);
+  }
+
+  void clearTombstones(Set<String> ids) {
+    if (ids.isEmpty) return;
+    final t = tombstones()..removeWhere((id, _) => ids.contains(id));
+    _writeTimes(_tombKey, t);
+  }
 }
 
-class SheetsNotifier extends _JsonListNotifier<StudySheet> {
+class SheetsNotifier extends JsonListNotifier<StudySheet> {
   @override
   String get key => 'study.sheets.v1';
+  @override
+  String get kind => 'sheet';
   @override
   StudySheet fromJson(Map<String, dynamic> j) => StudySheet.fromJson(j);
   @override
@@ -160,7 +253,10 @@ class SheetsNotifier extends _JsonListNotifier<StudySheet> {
   void removeItem(String sheetId, String itemId) {
     final s = byId(sheetId);
     if (s == null) return;
-    put(s.copyWith(items: [for (final i in s.items) if (i.id != itemId) i]));
+    put(s.copyWith(items: [
+      for (final i in s.items)
+        if (i.id != itemId) i
+    ]));
   }
 }
 
@@ -245,9 +341,8 @@ class Subject {
   factory Subject.fromJson(Map<String, dynamic> j) => Subject(
         id: j['id'] as String,
         name: j['name'] as String,
-        examAt: j['examAt'] == null
-            ? null
-            : DateTime.parse(j['examAt'] as String),
+        examAt:
+            j['examAt'] == null ? null : DateTime.parse(j['examAt'] as String),
         attended: j['attended'] as int? ?? 0,
         held: j['held'] as int? ?? 0,
         required: j['required'] as int? ?? 75,
@@ -258,9 +353,11 @@ class Subject {
       );
 }
 
-class SubjectsNotifier extends _JsonListNotifier<Subject> {
+class SubjectsNotifier extends JsonListNotifier<Subject> {
   @override
   String get key => 'study.subjects.v1';
+  @override
+  String get kind => 'subject';
   @override
   Subject fromJson(Map<String, dynamic> j) => Subject.fromJson(j);
   @override
@@ -271,8 +368,7 @@ class SubjectsNotifier extends _JsonListNotifier<Subject> {
   void markClass(String id, {required bool present}) {
     final s = byId(id);
     if (s == null) return;
-    put(s.copyWith(
-        held: s.held + 1, attended: s.attended + (present ? 1 : 0)));
+    put(s.copyWith(held: s.held + 1, attended: s.attended + (present ? 1 : 0)));
   }
 
   void addTopics(String id, String text) {
@@ -301,8 +397,10 @@ class SubjectsNotifier extends _JsonListNotifier<Subject> {
   void removeTopic(String id, String topicId) {
     final s = byId(id);
     if (s == null) return;
-    put(s.copyWith(
-        syllabus: [for (final i in s.syllabus) if (i.id != topicId) i]));
+    put(s.copyWith(syllabus: [
+      for (final i in s.syllabus)
+        if (i.id != topicId) i
+    ]));
   }
 }
 
@@ -346,14 +444,18 @@ class Playlist {
     return null;
   }
 
-  Playlist copyWith({String? title, String? url, int? videos, Set<int>? watched}) {
+  Playlist copyWith(
+      {String? title, String? url, int? videos, Set<int>? watched}) {
     final n = videos ?? this.videos;
     return Playlist(
       id: id,
       title: title ?? this.title,
       url: url ?? this.url,
       videos: n,
-      watched: {for (final w in watched ?? this.watched) if (w <= n) w},
+      watched: {
+        for (final w in watched ?? this.watched)
+          if (w <= n) w
+      },
     );
   }
 
@@ -374,9 +476,11 @@ class Playlist {
       );
 }
 
-class PlaylistsNotifier extends _JsonListNotifier<Playlist> {
+class PlaylistsNotifier extends JsonListNotifier<Playlist> {
   @override
   String get key => 'study.playlists.v1';
+  @override
+  String get kind => 'playlist';
   @override
   Playlist fromJson(Map<String, dynamic> j) => Playlist.fromJson(j);
   @override
@@ -396,7 +500,8 @@ class PlaylistsNotifier extends _JsonListNotifier<Playlist> {
   void watchedUpTo(String id, int video) {
     final p = byId(id);
     if (p == null) return;
-    put(p.copyWith(watched: {...p.watched, for (var i = 1; i <= video; i++) i}));
+    put(p
+        .copyWith(watched: {...p.watched, for (var i = 1; i <= video; i++) i}));
   }
 }
 

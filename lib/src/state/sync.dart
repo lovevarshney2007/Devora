@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'focus.dart';
 import 'storage.dart';
+import 'study.dart';
 import 'tasks.dart';
 
 // ---------------------------------------------------------------------------
@@ -57,7 +58,8 @@ class TaskMerge {
   /// Tombstones that no longer need to be kept.
   final Set<String> resolvedTombstones;
 
-  const TaskMerge(this.local, this.push, this.pushDeletes, this.resolvedTombstones);
+  const TaskMerge(
+      this.local, this.push, this.pushDeletes, this.resolvedTombstones);
 }
 
 /// Last-write-wins merge of local tasks (+ local deletions) with the server.
@@ -116,7 +118,79 @@ TaskMerge mergeTasks({
     if (!remoteIds.contains(id)) resolved.add(id); // never reached the server
   }
 
-  return TaskMerge(result.values.toList(), push.values.toList(), pushDeletes, resolved);
+  return TaskMerge(
+      result.values.toList(), push.values.toList(), pushDeletes, resolved);
+}
+
+/// A synced JSON document (a study sheet, subject or playlist).
+class Doc {
+  final String id;
+  final Map<String, dynamic> data;
+  final DateTime updatedAt;
+  final bool deleted;
+  const Doc(this.id, this.data, this.updatedAt, {this.deleted = false});
+}
+
+class DocMerge {
+  /// Documents the device should now hold, local order first.
+  final List<Doc> local;
+  final List<Doc> push;
+  final Map<String, DateTime> pushDeletes;
+  final Set<String> resolvedTombstones;
+  const DocMerge(
+      this.local, this.push, this.pushDeletes, this.resolvedTombstones);
+}
+
+/// Same last-write-wins rules as [mergeTasks], for documents.
+DocMerge mergeDocs({
+  required List<Doc> local,
+  required Map<String, DateTime> tombstones,
+  required List<Doc> remote,
+}) {
+  final result = {for (final d in local) d.id: d};
+  final push = <String, Doc>{};
+  final pushDeletes = <String, DateTime>{};
+  final resolved = <String>{};
+  final remoteIds = <String>{};
+
+  for (final r in remote) {
+    remoteIds.add(r.id);
+    final mine = result[r.id];
+    final tomb = tombstones[r.id];
+    if (r.deleted) {
+      if (tomb != null) resolved.add(r.id);
+      if (mine != null) {
+        if (mine.updatedAt.isAfter(r.updatedAt)) {
+          push[r.id] = mine;
+        } else {
+          result.remove(r.id);
+        }
+      }
+      continue;
+    }
+    if (tomb != null) {
+      if (r.updatedAt.isAfter(tomb)) {
+        result[r.id] = r;
+        resolved.add(r.id);
+      } else {
+        pushDeletes[r.id] = tomb;
+      }
+      continue;
+    }
+    if (mine == null || r.updatedAt.isAfter(mine.updatedAt)) {
+      result[r.id] = r;
+    } else if (mine.updatedAt.isAfter(r.updatedAt)) {
+      push[r.id] = mine;
+    }
+  }
+  for (final d in local) {
+    if (!remoteIds.contains(d.id)) push[d.id] = d;
+  }
+  for (final id in tombstones.keys) {
+    if (!remoteIds.contains(id)) resolved.add(id);
+  }
+  return DocMerge(
+      result.values.toList(), push.values.toList(), pushDeletes, resolved);
 }
 
 // ---------------------------------------------------------------------------
@@ -126,7 +200,8 @@ TaskMerge mergeTasks({
 String _day(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-DateTime? _ts(Object? v) => v == null ? null : DateTime.parse(v as String).toLocal();
+DateTime? _ts(Object? v) =>
+    v == null ? null : DateTime.parse(v as String).toLocal();
 
 Map<String, dynamic> taskToRow(Task t, String userId) => {
       'user_id': userId,
@@ -171,6 +246,22 @@ Map<String, dynamic> sessionToRow(FocusSession s, String userId) => {
       'seconds': s.duration.inSeconds,
     };
 
+Map<String, dynamic> docToRow(String kind, Doc d, String userId) => {
+      'user_id': userId,
+      'kind': kind,
+      'id': d.id,
+      'data': d.data,
+      'updated_at': d.updatedAt.toUtc().toIso8601String(),
+      'deleted': false,
+    };
+
+Doc docFromRow(Map<String, dynamic> r) => Doc(
+      r['id'] as String,
+      (r['data'] as Map).cast<String, dynamic>(),
+      _ts(r['updated_at'])!,
+      deleted: r['deleted'] as bool? ?? false,
+    );
+
 // ---------------------------------------------------------------------------
 // Service
 // ---------------------------------------------------------------------------
@@ -179,6 +270,8 @@ abstract class SyncService {
   Future<void> pushTask(Task task);
   Future<void> pushTaskDelete(String id, DateTime at);
   Future<void> pushSession(FocusSession session);
+  Future<void> pushDoc(String kind, Doc doc);
+  Future<void> pushDocDelete(String kind, String id, DateTime at);
 
   /// Full two-way sync. Safe to call repeatedly.
   Future<void> syncAll();
@@ -192,6 +285,10 @@ class DisabledSyncService implements SyncService {
   Future<void> pushTaskDelete(String id, DateTime at) async {}
   @override
   Future<void> pushSession(FocusSession session) async {}
+  @override
+  Future<void> pushDoc(String kind, Doc doc) async {}
+  @override
+  Future<void> pushDocDelete(String kind, String id, DateTime at) async {}
   @override
   Future<void> syncAll() async {}
 }
@@ -244,6 +341,59 @@ class SupabaseSyncService implements SyncService {
       .upsert(sessionToRow(session, uid), onConflict: 'user_id,id'));
 
   @override
+  Future<void> pushDoc(String kind, Doc doc) => _quiet((uid) => client
+      .from('user_docs')
+      .upsert(docToRow(kind, doc, uid), onConflict: 'user_id,kind,id'));
+
+  @override
+  Future<void> pushDocDelete(String kind, String id, DateTime at) =>
+      _quiet((uid) => client
+          .from('user_docs')
+          .update({'deleted': true, 'updated_at': at.toUtc().toIso8601String()})
+          .eq('user_id', uid)
+          .eq('kind', kind)
+          .eq('id', id));
+
+  Future<void> _syncDocs(String uid) async {
+    final rows = await client.from('user_docs').select().eq('user_id', uid);
+    final byKind = <String, List<Doc>>{};
+    for (final r in rows) {
+      byKind.putIfAbsent(r['kind'] as String, () => []).add(docFromRow(r));
+    }
+    for (final JsonListNotifier<Object?> store in [
+      ref.read(sheetsProvider.notifier),
+      ref.read(subjectsProvider.notifier),
+      ref.read(playlistsProvider.notifier),
+    ]) {
+      final kind = store.kind;
+      final merge = mergeDocs(
+        local: store.docs(),
+        tombstones: store.tombstones(),
+        remote: byKind[kind] ?? const [],
+      );
+      store.replaceDocs(merge.local);
+      if (merge.push.isNotEmpty) {
+        await client.from('user_docs').upsert(
+            [for (final d in merge.push) docToRow(kind, d, uid)],
+            onConflict: 'user_id,kind,id');
+      }
+      for (final e in merge.pushDeletes.entries) {
+        await client
+            .from('user_docs')
+            .update({
+              'deleted': true,
+              'updated_at': e.value.toUtc().toIso8601String(),
+            })
+            .eq('user_id', uid)
+            .eq('kind', kind)
+            .eq('id', e.key);
+      }
+      store.clearTombstones(
+          {...merge.resolvedTombstones, ...merge.pushDeletes.keys});
+    }
+  }
+
+  @override
   Future<void> syncAll() async {
     final uid = _uid;
     if (uid == null || _running) return;
@@ -274,7 +424,8 @@ class SupabaseSyncService implements SyncService {
             .eq('user_id', uid)
             .eq('id', e.key);
       }
-      tasks.clearTombstones({...merge.resolvedTombstones, ...merge.pushDeletes.keys});
+      tasks.clearTombstones(
+          {...merge.resolvedTombstones, ...merge.pushDeletes.keys});
 
       // Focus sessions (append-only union)
       final sRows =
@@ -289,8 +440,9 @@ class SupabaseSyncService implements SyncService {
             ),
       };
       final localSessions = ref.read(focusProvider).sessions;
-      final missingRemote =
-          localSessions.where((s) => !remoteSessions.containsKey(s.id)).toList();
+      final missingRemote = localSessions
+          .where((s) => !remoteSessions.containsKey(s.id))
+          .toList();
       if (missingRemote.isNotEmpty) {
         await client.from('focus_sessions').upsert(
             [for (final s in missingRemote) sessionToRow(s, uid)],
@@ -301,8 +453,12 @@ class SupabaseSyncService implements SyncService {
         ...remoteSessions,
       };
       if (merged.length != localSessions.length) {
-        ref.read(focusProvider.notifier).replaceSessions(merged.values.toList());
+        ref
+            .read(focusProvider.notifier)
+            .replaceSessions(merged.values.toList());
       }
+
+      await _syncDocs(uid);
 
       _status(SyncOk(ref.read(clockProvider)()));
     } catch (e) {
@@ -333,5 +489,7 @@ final authUserProvider = StreamProvider<User?>((ref) async* {
 
 final syncServiceProvider = Provider<SyncService>((ref) {
   final client = ref.watch(supabaseClientProvider);
-  return client == null ? DisabledSyncService() : SupabaseSyncService(ref, client);
+  return client == null
+      ? DisabledSyncService()
+      : SupabaseSyncService(ref, client);
 });
