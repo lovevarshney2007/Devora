@@ -79,7 +79,7 @@ Deno.serve(async (req) => {
     return json({ error: `Daily limit reached (${limit} quizzes). Try again tomorrow.` }, 429);
   }
 
-  const model = Deno.env.get("GEMINI_MODEL") ?? "gemini-2.5-flash";
+  const model = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
   const prompt =
     `Write ${count} multiple-choice questions for a computer science student ` +
     `on the topic: "${topic}". ${MODES[mode]} ` +
