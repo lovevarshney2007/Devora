@@ -8,9 +8,8 @@ import 'package:devora/src/state/focus.dart';
 import 'package:devora/src/state/goals.dart';
 import 'package:devora/src/widgets/common.dart';
 
-String formatGoalValue(GoalKind kind, int v) => kind == GoalKind.focusMinutes
-    ? formatDuration(Duration(minutes: v))
-    : '$v';
+String formatGoalValue(GoalKind kind, int v) =>
+    kind == GoalKind.focusMinutes ? formatDuration(Duration(minutes: v)) : '$v';
 
 class GoalsScreen extends ConsumerWidget {
   const GoalsScreen({super.key});
@@ -20,6 +19,7 @@ class GoalsScreen extends ConsumerWidget {
     final goals = ref.watch(goalsProvider);
     final progress = ref.watch(goalProgressProvider);
     final review = ref.watch(lastWeekReviewProvider);
+    final badges = ref.watch(achievementsProvider);
     final missing =
         GoalKind.values.where((k) => !goals.any((g) => g.kind == k)).toList();
 
@@ -70,6 +70,11 @@ class GoalsScreen extends ConsumerWidget {
             const SectionHeader('Last week'),
             _WeeklyReview(review: review),
           ],
+          const SizedBox(height: 24),
+          SectionHeader('Badges',
+              trailing: Text(
+                  '${badges.where((b) => b.earned).length} of ${badges.length}')),
+          _Badges(badges: badges),
         ],
       ),
     );
@@ -142,9 +147,7 @@ class _TargetDialog extends StatefulWidget {
 class _TargetDialogState extends State<_TargetDialog> {
   late final bool _hours = widget.goal.kind == GoalKind.focusMinutes;
   late final _ctrl = TextEditingController(
-      text: _hours
-          ? _trim(widget.goal.target / 60)
-          : '${widget.goal.target}');
+      text: _hours ? _trim(widget.goal.target / 60) : '${widget.goal.target}');
   String? _error;
 
   static String _trim(double v) =>
@@ -293,8 +296,8 @@ class GoalRow extends StatelessWidget {
                 style: theme.textTheme.bodyMedium,
               ),
               Text(status,
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: statusColor)),
+                  style:
+                      theme.textTheme.bodySmall?.copyWith(color: statusColor)),
             ],
           ),
         ),
@@ -313,7 +316,8 @@ class LevelCard extends ConsumerWidget {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final xp = ref.watch(xpProvider);
-    final streak = ref.watch(activityStreakProvider);
+    final info = ref.watch(streakProvider);
+    final streak = info.current;
     return SectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -339,11 +343,102 @@ class LevelCard extends ConsumerWidget {
           Text(
             '${xp.xp} XP • ${xp.nextLevelXp - xp.xp} XP to level '
             '${xp.level + 1}',
-            style: theme.textTheme.bodySmall
-                ?.copyWith(color: cs.onSurfaceVariant),
+            style:
+                theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+          ),
+          const Divider(height: 24),
+          Row(children: [
+            Icon(Icons.ac_unit,
+                size: 20,
+                color:
+                    info.freezes > 0 ? Colors.lightBlue : cs.onSurfaceVariant),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                info.freezes == 1
+                    ? '1 streak freeze ready'
+                    : '${info.freezes} streak freezes ready',
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+            Text('Best ${info.best} days', style: theme.textTheme.bodySmall),
+          ]),
+          const SizedBox(height: 4),
+          Text(
+            info.frozenDays > 0
+                ? 'A freeze saved your streak on ${info.frozenDays == 1 ? '1 missed day' : '${info.frozenDays} missed days'}. '
+                    'Earn 1 for every 7 active days (up to 2).'
+                : 'A freeze covers a missed day. Earn 1 for every 7 active '
+                    'days (up to 2).',
+            style:
+                theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
           ),
         ],
       ),
+    );
+  }
+}
+
+IconData _badgeIcon(String id) => switch (id.split('_').first) {
+      'task' => Icons.task_alt,
+      'focus' => Icons.timer_outlined,
+      'streak' => Icons.local_fire_department,
+      'lc' => Icons.code,
+      'gh' => Icons.commit,
+      'quiz' => Icons.quiz_outlined,
+      _ => Icons.military_tech_outlined,
+    };
+
+class _Badges extends StatelessWidget {
+  final List<Achievement> badges;
+  const _Badges({required this.badges});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return SectionCard(
+      child: Column(children: [
+        for (final (i, b) in badges.indexed) ...[
+          if (i > 0) const SizedBox(height: 12),
+          Row(children: [
+            CircleAvatar(
+              radius: 20,
+              backgroundColor:
+                  b.earned ? cs.primaryContainer : cs.surfaceContainerHighest,
+              child: Icon(_badgeIcon(b.id),
+                  size: 20,
+                  color:
+                      b.earned ? cs.onPrimaryContainer : cs.onSurfaceVariant),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(b.title, style: theme.textTheme.titleSmall),
+                  Text(b.detail,
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(color: cs.onSurfaceVariant)),
+                  if (!b.earned) ...[
+                    const SizedBox(height: 4),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(2),
+                      child: LinearProgressIndicator(
+                          value: b.progress, minHeight: 4),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            b.earned
+                ? Icon(Icons.check_circle, color: Colors.green.shade600)
+                : Text('${b.current} / ${b.target}',
+                    style: theme.textTheme.bodySmall),
+          ]),
+        ],
+      ]),
     );
   }
 }

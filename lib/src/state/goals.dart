@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'dev_track.dart';
 import 'focus.dart';
+import 'quiz.dart';
 import 'storage.dart';
 import 'tasks.dart';
 
@@ -78,14 +79,16 @@ class GoalsNotifier extends Notifier<List<Goal>> {
   Future<void> setGoal(GoalKind kind, int target) async {
     final g = Goal(kind, math.max(1, target));
     final i = state.indexWhere((x) => x.kind == kind);
-    state = i < 0
-        ? [...state, g]
-        : [for (final x in state) x.kind == kind ? g : x];
+    state =
+        i < 0 ? [...state, g] : [for (final x in state) x.kind == kind ? g : x];
     await _save();
   }
 
   Future<void> remove(GoalKind kind) async {
-    state = [for (final g in state) if (g.kind != kind) g];
+    state = [
+      for (final g in state)
+        if (g.kind != kind) g
+    ];
     await _save();
   }
 
@@ -171,7 +174,8 @@ int goalValue(Ref ref, GoalKind kind, DateTime week) {
     case GoalKind.tasksDone:
       return ref
           .watch(tasksProvider)
-          .where((t) => t.done && t.completedAt != null && inWeek(t.completedAt!))
+          .where(
+              (t) => t.done && t.completedAt != null && inWeek(t.completedAt!))
           .length;
     case GoalKind.githubContributions:
       final days = ref.watch(devTrackProvider).github.data?.days ?? const {};
@@ -180,8 +184,7 @@ int goalValue(Ref ref, GoalKind kind, DateTime week) {
           .fold(0, (a, e) => a + e.value);
     case GoalKind.leetcodeSolved:
       final solved = ref.watch(devTrackProvider).leetcode.data?.solved;
-      final base =
-          ref.watch(goalsProvider.notifier).leetcodeBaseline(week);
+      final base = ref.watch(goalsProvider.notifier).leetcodeBaseline(week);
       if (solved == null || base == null) return 0;
       return math.max(0, solved - base);
   }
@@ -247,10 +250,8 @@ final xpProvider = Provider<XpSummary>((ref) {
   return XpSummary(tasks * 10 + focus + lc * 15 + gh * 2);
 });
 
-/// Consecutive days (ending today, or yesterday if today is still empty)
-/// with any activity: a task done, a focus session, or coding.
-final activityStreakProvider = Provider<int>((ref) {
-  final today = dateOnly(ref.watch(clockProvider)());
+/// Days with any activity: a task done, a focus session, or coding.
+final activeDaysProvider = Provider<Set<DateTime>>((ref) {
   final active = <DateTime>{
     for (final t in ref.watch(tasksProvider))
       if (t.done && t.completedAt != null) dateOnly(t.completedAt!),
@@ -263,13 +264,127 @@ final activityStreakProvider = Provider<int>((ref) {
       if (n > 0) active.add(dateOnly(d));
     });
   }
-  var d = active.contains(today)
-      ? today
-      : DateTime(today.year, today.month, today.day - 1);
-  var streak = 0;
-  while (active.contains(d)) {
-    streak++;
-    d = DateTime(d.year, d.month, d.day - 1);
+  return active;
+});
+
+class StreakInfo {
+  /// Active days in the current streak (frozen days are not counted).
+  final int current;
+
+  /// Longest streak in the period looked at.
+  final int best;
+
+  /// Freezes in stock, ready to cover a missed day.
+  final int freezes;
+
+  /// Missed days covered by a freeze in the current streak.
+  final int frozenDays;
+
+  const StreakInfo({
+    this.current = 0,
+    this.best = 0,
+    this.freezes = 0,
+    this.frozenDays = 0,
+  });
+}
+
+/// Walks the days from the oldest activity (at most [lookbackDays] ago) to
+/// [today]. Every [earnEvery] active days in a streak earn a freeze (at most
+/// [maxFreezes] in stock); a missed day uses one, otherwise the streak ends.
+/// Today never breaks a streak because it is not over yet. Nothing is
+/// stored, so the result is the same however late GitHub/LeetCode load.
+StreakInfo computeStreak(
+  Set<DateTime> active,
+  DateTime today, {
+  int earnEvery = 7,
+  int maxFreezes = 2,
+  int lookbackDays = 365,
+}) {
+  today = dateOnly(today);
+  final from = DateTime(today.year, today.month, today.day - lookbackDays);
+  final days = active
+      .map(dateOnly)
+      .where((d) => !d.isBefore(from) && !d.isAfter(today))
+      .toSet();
+  if (days.isEmpty) return const StreakInfo();
+  var d = days.reduce((a, b) => a.isBefore(b) ? a : b);
+  var current = 0, best = 0, freezes = 0, frozen = 0, sinceEarn = 0;
+  while (!d.isAfter(today)) {
+    if (days.contains(d)) {
+      current++;
+      if (current > best) best = current;
+      if (++sinceEarn == earnEvery) {
+        sinceEarn = 0;
+        if (freezes < maxFreezes) freezes++;
+      }
+    } else if (d != today) {
+      if (current > 0 && freezes > 0) {
+        freezes--;
+        frozen++;
+      } else {
+        current = 0;
+        frozen = 0;
+        sinceEarn = 0;
+      }
+    }
+    d = DateTime(d.year, d.month, d.day + 1);
   }
-  return streak;
+  return StreakInfo(
+      current: current, best: best, freezes: freezes, frozenDays: frozen);
+}
+
+final streakProvider = Provider<StreakInfo>((ref) =>
+    computeStreak(ref.watch(activeDaysProvider), ref.watch(clockProvider)()));
+
+/// Current streak in days.
+final activityStreakProvider =
+    Provider<int>((ref) => ref.watch(streakProvider).current);
+
+/// A badge earned once [current] reaches [target].
+class Achievement {
+  final String id;
+  final String title;
+  final String detail;
+  final int current;
+  final int target;
+
+  const Achievement(
+      this.id, this.title, this.detail, this.current, this.target);
+
+  bool get earned => current >= target;
+  double get progress => (current / target).clamp(0.0, 1.0);
+}
+
+final achievementsProvider = Provider<List<Achievement>>((ref) {
+  final tasks = ref.watch(tasksProvider).where((t) => t.done).length;
+  final focusMin = ref
+      .watch(focusProvider.select((s) => s.sessions))
+      .fold(0, (a, s) => a + s.duration.inMinutes);
+  final best = ref.watch(streakProvider).best;
+  final dev = ref.watch(devTrackProvider);
+  final lc = dev.leetcode.data?.solved ?? 0;
+  final gh = dev.github.data?.total ?? 0;
+  final level = ref.watch(xpProvider).level;
+  final perfect = ref
+      .watch(quizHistoryProvider)
+      .attempts
+      .where((a) => a.total >= 5 && a.score == a.total)
+      .length;
+  return [
+    Achievement('task_1', 'First step', 'Finish a task', tasks, 1),
+    Achievement('task_100', 'Finisher', 'Finish 100 tasks', tasks, 100),
+    Achievement(
+        'focus_10h', 'Deep work', '10 hours of focus', focusMin ~/ 60, 10),
+    Achievement(
+        'focus_100h', 'Monk mode', '100 hours of focus', focusMin ~/ 60, 100),
+    Achievement('streak_7', 'One week', 'A 7 day streak', best, 7),
+    Achievement('streak_30', 'Unstoppable', 'A 30 day streak', best, 30),
+    Achievement('lc_100', 'Problem solver', '100 LeetCode problems', lc, 100),
+    Achievement('lc_500', 'Grinder', '500 LeetCode problems', lc, 500),
+    Achievement(
+        'gh_365', 'Shipper', '365 GitHub contributions in a year', gh, 365),
+    Achievement(
+        'quiz_full', 'Full marks', 'All right in a quiz of 5+', perfect, 1),
+    Achievement('level_10', 'Level 10', 'Reach level 10', level, 10),
+  ];
 });

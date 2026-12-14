@@ -102,10 +102,9 @@ void main() {
     expect(focus.done, isFalse);
 
     final review = c.read(lastWeekReviewProvider);
-    expect(review.firstWhere((x) => x.goal.kind == GoalKind.tasksDone).value,
-        1);
     expect(
-        review.firstWhere((x) => x.goal.kind == GoalKind.focusMinutes).value,
+        review.firstWhere((x) => x.goal.kind == GoalKind.tasksDone).value, 1);
+    expect(review.firstWhere((x) => x.goal.kind == GoalKind.focusMinutes).value,
         30);
   });
 
@@ -127,6 +126,62 @@ void main() {
     ]);
     // Nothing yet today: the streak still counts up to yesterday.
     expect(c.read(activityStreakProvider), 2);
+  });
+
+  group('computeStreak', () {
+    DateTime day(int d) => DateTime(2026, 11, d);
+    Set<DateTime> range(int from, int to) =>
+        {for (var d = from; d <= to; d++) day(d)};
+
+    test('a gap without freezes ends the streak', () {
+      final s = computeStreak({...range(1, 3), ...range(5, 6)}, day(6));
+      expect(s.current, 2);
+      expect(s.best, 3);
+      expect(s.freezes, 0);
+    });
+
+    test('7 active days earn a freeze that covers a missed day', () {
+      final s = computeStreak({...range(1, 7), ...range(9, 10)}, day(10));
+      expect(s.current, 9);
+      expect(s.frozenDays, 1);
+      expect(s.freezes, 0);
+    });
+
+    test('stock is capped at 2 and two missed days in a row break it', () {
+      final long = computeStreak(range(1, 21), day(21));
+      expect(long.freezes, 2);
+      final saved = computeStreak({...range(1, 21), day(24)}, day(24));
+      expect(saved.current, 22);
+      expect(saved.frozenDays, 2);
+      final broken = computeStreak({...range(1, 21), day(25)}, day(25));
+      expect(broken.current, 1);
+      expect(broken.best, 21);
+    });
+
+    test('today without activity does not use a freeze', () {
+      final s = computeStreak(range(1, 7), day(8));
+      expect(s.current, 7);
+      expect(s.freezes, 1);
+      expect(s.frozenDays, 0);
+    });
+
+    test('no activity gives an empty streak', () {
+      expect(computeStreak({}, day(8)).current, 0);
+    });
+  });
+
+  test('badges come from tasks done', () async {
+    final c = await _container();
+    expect(
+        c.read(achievementsProvider).firstWhere((a) => a.id == 'task_1').earned,
+        isFalse);
+    c.read(tasksProvider.notifier).replaceAll([_doneTask('a', _now)]);
+    final first =
+        c.read(achievementsProvider).firstWhere((a) => a.id == 'task_1');
+    expect(first.earned, isTrue);
+    final hundred =
+        c.read(achievementsProvider).firstWhere((a) => a.id == 'task_100');
+    expect(hundred.progress, closeTo(0.01, 1e-9));
   });
 
   testWidgets('add a goal from the empty screen and edit it', (tester) async {
