@@ -22,10 +22,11 @@ policy, and no secrets inside the app.
 | 🧪 | Auto wake alarm (v1.4.0): screen-off inside a night window counts as sleep; rings after the chosen sleep length (capped at a latest wake time), repeats every N min until "I'm awake" in the app; native foreground service + alarm-clock alarms — device test pending |
 | ✅ | Phase 3 (v1.5.0): weekly goals (focus, tasks, LeetCode solved, GitHub contributions) with progress rings and on/behind pace, XP & levels, activity streak, last-week review; cards on Home and Dev Track — device test pending |
 | ✅ | Phase 4 (v1.5.0, local): Study hub — sheets (paste a list; done / revise / notes), subjects (attendance with "can miss N / attend N", syllabus checklist, exam countdown), YouTube playlist progress (manual ticks) — device test pending |
-| ✅ | Phase 5 (v1.5.0): AI quiz — Supabase Edge Function `quiz` calls Gemini (key only in function secrets, per-user daily limit), 3 modes, explanations, wrong answers → offline revise list — **needs `GEMINI_API_KEY` secret set**, device test pending |
+| ✅ | Phase 5 (v1.5.0): AI quiz — Supabase Edge Function `quiz` calls Gemini (key only in function secrets, per-user daily limit), 3 modes, explanations, wrong answers → offline revise list — **`GEMINI_API_KEY` must be set in Dashboard → Edge Functions → Secrets** (MCP secret storage is paused), device test pending |
 | ✅ | Phase 7 (v1.5.0, part): Screen time — per-app foreground time via UsageStatsManager (Usage access), today / yesterday / 7-day average, distracting apps (editable) — device test pending; app blocking not done |
 | ⏳ | Phase 1 (rest): Google sign-in, drift database (deferred until data volume needs queries — see below) |
-| ⏳ | Not done yet: streak freeze & badges (3), AKTU notes upload + study data sync to Supabase (4), Social/teams + FCM (6), focus-mode app blocking (7), admin panel (8) |
+| ✅ | v1.6.0: streak freezes (1 per 7 active days, max 2) and 11 badges (3); Study hub sync to Supabase `user_docs`, last-write-wins with tombstones (4); AI quiz model → `gemini-3.5-flash-lite` (2.5-flash closed to new keys) — device test pending |
+| ⏳ | Not done yet: AKTU notes upload (4), Social/teams + FCM (6, needs a Firebase project), focus-mode app blocking (7, Play policy review), admin panel (8), Google sign-in (needs OAuth client IDs) |
 
 ## Phases
 
