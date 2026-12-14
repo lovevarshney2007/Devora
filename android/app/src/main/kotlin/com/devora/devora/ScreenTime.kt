@@ -27,33 +27,65 @@ object ScreenTime {
     }
 
     /**
-     * Foreground milliseconds per package in [start, end), paired from
-     * resume/pause events so time is clipped exactly to the window.
+     * Foreground milliseconds per package in [start, end).
+     *
+     * Only one app is in the foreground at a time, so this follows a single
+     * "current app": a resume switches to that app, and a pause of it, the
+     * screen turning off, the lock screen or a shutdown ends it. Apps that
+     * resume without a matching pause (multi-activity apps, screen off) can
+     * no longer pile up, and the total can't exceed the time that passed.
      */
     fun usage(c: Context, start: Long, end: Long): List<Map<String, Any>> {
         val usm = c.getSystemService(UsageStatsManager::class.java)
         val events = usm.queryEvents(start, end)
-        val openSince = HashMap<String, Long>()
         val total = HashMap<String, Long>()
+        var current: String? = null
+        var since = 0L
+        var seenAny = false
+
+        fun close(at: Long) {
+            val pkg = current ?: return
+            total[pkg] = (total[pkg] ?: 0L) + (at - since).coerceAtLeast(0)
+            current = null
+        }
+
         val e = UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(e)
-            val pkg = e.packageName ?: continue
+            val t = e.timeStamp
             when (e.eventType) {
-                UsageEvents.Event.ACTIVITY_RESUMED -> openSince.putIfAbsent(pkg, e.timeStamp)
-                UsageEvents.Event.ACTIVITY_PAUSED -> {
-                    val from = openSince.remove(pkg)
-                    // A pause with no resume in range: the app was already open.
-                    val s = from ?: if (total.containsKey(pkg)) continue else start
-                    total[pkg] = (total[pkg] ?: 0L) + (e.timeStamp - s).coerceAtLeast(0)
+                UsageEvents.Event.ACTIVITY_RESUMED -> {
+                    val pkg = e.packageName ?: continue
+                    if (pkg != current) {
+                        close(t)
+                        current = pkg
+                        since = t
+                    }
+                    seenAny = true
+                }
+                UsageEvents.Event.ACTIVITY_PAUSED,
+                UsageEvents.Event.ACTIVITY_STOPPED -> {
+                    val pkg = e.packageName ?: continue
+                    if (pkg == current) {
+                        close(t)
+                    } else if (!seenAny && e.eventType == UsageEvents.Event.ACTIVITY_PAUSED) {
+                        // First event of the window: this app was already open.
+                        current = pkg
+                        since = start
+                        close(t)
+                    }
+                    seenAny = true
+                }
+                UsageEvents.Event.SCREEN_NON_INTERACTIVE,
+                UsageEvents.Event.KEYGUARD_SHOWN,
+                UsageEvents.Event.DEVICE_SHUTDOWN -> {
+                    close(t)
+                    seenAny = true
                 }
             }
         }
         // Still in the foreground at the end of the window.
-        val now = minOf(end, System.currentTimeMillis())
-        for ((pkg, from) in openSince) {
-            total[pkg] = (total[pkg] ?: 0L) + (now - from).coerceAtLeast(0)
-        }
+        close(minOf(end, System.currentTimeMillis()))
 
         val pm = c.packageManager
         val skip = setOf(c.packageName, launcher(c), "com.android.systemui")
