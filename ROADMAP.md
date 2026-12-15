@@ -8,7 +8,10 @@ Target platform: **Android first** (tested on moto g34 5G, Android 15).
 Production-ready means: signed release builds, crash reporting, CI, privacy
 policy, and no secrets inside the app.
 
-## Status
+## Implementation status
+
+See [feature verification](TESTING.md) for the latest checks. Counts and
+device test notes below describe the original milestones.
 
 | Done | What |
 |---|---|
@@ -28,6 +31,10 @@ policy, and no secrets inside the app.
 | ✅ | v1.6.0: streak freezes (1 per 7 active days, max 2) and 11 badges (3); Study hub sync to Supabase `user_docs`, last-write-wins with tombstones (4); AI quiz model → `gemini-3.5-flash-lite` (2.5-flash closed to new keys) — device test pending |
 | ⏳ | Not done yet: AKTU notes upload (4), Social/teams + FCM (6, needs a Firebase project), focus-mode app blocking (7, Play policy review), admin panel (8), Google sign-in (needs OAuth client IDs) |
 
+The December 15 Android run verified live account sync and reminder delivery.
+AI quiz generation is blocked in all three modes by a missing server key.
+See [device results](TESTING.md#physical-android-15-device).
+
 ## Phases
 
 ### Phase 1 — Foundation (do first)
@@ -35,7 +42,7 @@ policy, and no secrets inside the app.
   current data (tasks, sessions) is small and fully synced to Supabase; move
   to drift when Phase 2 brings thousands of rows (contributions, submissions,
   timeline) that need indexed queries
-- Backend: **Supabase** (auth, Postgres with row-level security, realtime, storage, edge functions) — *pending decision*
+- Backend: **Supabase** (auth, Postgres with row-level security, realtime, storage, edge functions)
 - Login (Google / email)
 - Local notifications: task reminders, daily study alarm, streak-at-risk alert
   (`flutter_local_notifications`; Android 12+ exact alarms need permission)

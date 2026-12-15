@@ -18,6 +18,11 @@ class MainActivity : FlutterActivity() {
         showOverLockScreenIfRinging()
     }
 
+    override fun onStop() {
+        WakeAudio.stopPreview()
+        super.onStop()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -53,6 +58,8 @@ class MainActivity : FlutterActivity() {
                                 sleepMin = call.argument<Int>("sleepMin") ?: (6 * 60),
                                 latestMin = call.argument<Int>("latestMin") ?: -1,
                                 intervalMin = call.argument<Int>("intervalMin") ?: 5,
+                                tone = call.argument<String>("tone") ?: "pulse",
+                                volume = call.argument<Int>("volume") ?: 80,
                             ),
                         )
                         result.success(null)
@@ -76,6 +83,15 @@ class MainActivity : FlutterActivity() {
                         SleepAlarm.dismiss(c)
                         intent?.removeExtra(SleepAlarm.EXTRA_WAKE)
                         showOverLockScreenIfRinging()
+                        result.success(null)
+                    }
+                    "preview" -> {
+                        WakeAudio.play(c, call.argument<String>("tone") ?: "pulse",
+                            call.argument<Int>("volume") ?: 80, preview = true)
+                        result.success(null)
+                    }
+                    "stopPreview" -> {
+                        WakeAudio.stopPreview()
                         result.success(null)
                     }
                     "test" -> {

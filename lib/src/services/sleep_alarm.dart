@@ -1,6 +1,15 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+enum AlarmTone {
+  pulse('Pulse'),
+  sunrise('Sunrise'),
+  bells('Bells');
+
+  const AlarmTone(this.label);
+  final String label;
+}
+
 /// Settings for the auto wake alarm. Times are minutes since midnight.
 class SleepAlarmConfig {
   final bool enabled;
@@ -17,6 +26,8 @@ class SleepAlarmConfig {
 
   /// Ring again every N minutes until dismissed in the app.
   final int intervalMin;
+  final AlarmTone tone;
+  final int volume;
 
   const SleepAlarmConfig({
     this.enabled = false,
@@ -25,6 +36,8 @@ class SleepAlarmConfig {
     this.sleepMin = 6 * 60,
     this.latestMin = 8 * 60,
     this.intervalMin = 5,
+    this.tone = AlarmTone.pulse,
+    this.volume = 80,
   });
 
   SleepAlarmConfig copyWith({
@@ -34,6 +47,8 @@ class SleepAlarmConfig {
     int? sleepMin,
     int? latestMin,
     int? intervalMin,
+    AlarmTone? tone,
+    int? volume,
   }) =>
       SleepAlarmConfig(
         enabled: enabled ?? this.enabled,
@@ -42,6 +57,8 @@ class SleepAlarmConfig {
         sleepMin: sleepMin ?? this.sleepMin,
         latestMin: latestMin ?? this.latestMin,
         intervalMin: intervalMin ?? this.intervalMin,
+        tone: tone ?? this.tone,
+        volume: (volume ?? this.volume).clamp(10, 100),
       );
 
   Map<String, Object> toJson() => {
@@ -51,6 +68,8 @@ class SleepAlarmConfig {
         'sleepMin': sleepMin,
         'latestMin': latestMin,
         'intervalMin': intervalMin,
+        'tone': tone.name,
+        'volume': volume,
       };
 
   factory SleepAlarmConfig.fromJson(Map<String, dynamic> j) =>
@@ -61,6 +80,8 @@ class SleepAlarmConfig {
         sleepMin: j['sleepMin'] as int? ?? 6 * 60,
         latestMin: j['latestMin'] as int? ?? 8 * 60,
         intervalMin: j['intervalMin'] as int? ?? 5,
+        tone: AlarmTone.values.asNameMap()[j['tone']] ?? AlarmTone.pulse,
+        volume: (j['volume'] as int? ?? 80).clamp(10, 100),
       );
 
   /// Same rule as the native side (SleepAlarm.inWindow).
@@ -116,6 +137,8 @@ abstract class SleepAlarmService {
   Future<SleepAlarmStatus> status();
   Future<void> dismiss();
   Future<void> test({int delaySec = 10});
+  Future<void> preview(AlarmTone tone, int volume);
+  Future<void> stopPreview();
   Future<void> openFullScreenSettings();
 }
 
@@ -123,6 +146,17 @@ class NoopSleepAlarmService implements SleepAlarmService {
   SleepAlarmConfig? configured;
   bool ringing = false;
   int tests = 0;
+  (AlarmTone, int)? previewing;
+
+  @override
+  Future<void> preview(AlarmTone tone, int volume) async {
+    previewing = (tone, volume);
+  }
+
+  @override
+  Future<void> stopPreview() async {
+    previewing = null;
+  }
 
   @override
   bool get supported => false;
@@ -142,6 +176,13 @@ class NoopSleepAlarmService implements SleepAlarmService {
 }
 
 class NativeSleepAlarmService implements SleepAlarmService {
+  @override
+  Future<void> preview(AlarmTone tone, int volume) =>
+      _ch.invokeMethod('preview', {'tone': tone.name, 'volume': volume});
+
+  @override
+  Future<void> stopPreview() => _ch.invokeMethod('stopPreview');
+
   static const _ch = MethodChannel('devora/sleep_alarm');
 
   @override

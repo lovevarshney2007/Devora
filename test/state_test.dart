@@ -187,6 +187,26 @@ void main() {
       expect(h.notifications.scheduled, isEmpty);
     });
 
+    test('pause after expiry records the session exactly once', () async {
+      final h = await makeHarness();
+      final n = h.c.read(focusProvider.notifier)..start();
+      h.advance(const Duration(minutes: 26));
+      n.pause();
+      n.tick();
+      final state = h.c.read(focusProvider);
+      expect(state.status, FocusStatus.idle);
+      expect(state.sessions.single.endedAt, fixedNow.add(state.target));
+    });
+
+    test('pause before permission resolves keeps notification canceled', () async {
+      final h = await makeHarness();
+      h.c.read(focusProvider.notifier)
+        ..start()
+        ..pause();
+      await Future<void>.delayed(Duration.zero);
+      expect(h.notifications.scheduled, isEmpty);
+    });
+
     test('pause freezes remaining time; duration locked while active',
         () async {
       final h = await makeHarness();
@@ -410,6 +430,15 @@ void main() {
       expect(ids(12, 30, 30), isEmpty); // touches b's end
       expect(ids(10, 0, 60), isEmpty); // touches a's start
       expect(ids(11, 0, 15, 'a'), isEmpty);
+    });
+
+    test('deletion before permission resolves keeps reminder canceled', () async {
+      final h = await makeHarness();
+      final n = h.c.read(tasksProvider.notifier);
+      n.add('Study', remindAt: fixedNow.add(const Duration(hours: 1)));
+      n.remove(h.c.read(tasksProvider).single.id);
+      await Future<void>.delayed(Duration.zero);
+      expect(h.notifications.scheduled, isEmpty);
     });
 
     test('nextFreeSlot skips past blocks and never returns the past', () {

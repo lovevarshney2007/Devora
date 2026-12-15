@@ -197,21 +197,26 @@ class FocusNotifier extends Notifier<FocusState> {
     final endsAt = _now.add(state.remaining);
     _set(state.copyWith(status: FocusStatus.running, endsAt: () => endsAt));
     _startTicker();
-    _notifications.requestPermission().then((_) => _notifications.scheduleAt(
-          NotificationIds.focusDone,
-          'Focus session complete',
-          'Nice work! ${formatDuration(state.target)} of deep focus done.',
-          endsAt,
-        ));
+    final ticker = _timer!;
+    _notifications.requestPermission().then((allowed) async {
+      // A pause, stop or restart cancels this particular ticker.
+      if (!allowed || !ticker.isActive) return;
+      await _notifications.scheduleAt(
+        NotificationIds.focusDone,
+        'Focus session complete',
+        'Nice work! ${formatDuration(state.target)} of deep focus done.',
+        endsAt,
+      );
+    });
   }
 
   void pause() {
+    if (state.status == FocusStatus.running) tick();
     if (state.status != FocusStatus.running) return;
     _timer?.cancel();
     _notifications.cancel(NotificationIds.focusDone);
     _set(state.copyWith(
       status: FocusStatus.paused,
-      remaining: _ceilSeconds(state.endsAt!.difference(_now)),
       endsAt: () => null,
     ));
   }

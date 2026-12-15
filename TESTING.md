@@ -1,0 +1,136 @@
+# Devora feature verification
+
+Version 1.6.0+9 · 15 December 2026
+
+## Live blocker
+
+**AI quiz generation failed on Android in Understand, Interview and Placement.**
+The deployed Supabase `quiz` function returned a missing API key error for
+the confirmed test account. Local quiz tests use sample responses. They
+verify the quiz UI but do not establish that Gemini is available.
+
+Set `GEMINI_API_KEY` in the Supabase project's Edge Function secrets.
+Keep the key out of the Flutter build and source control. Retest each
+mode with a signed-in account, submit answers and check the revision list.
+
+## Results
+
+All 105 local tests and both live profile checks passed. Static analysis
+reported 31 informational Flutter Material import deprecations and no
+warnings or errors. The Android debug APK built successfully with the dev configuration.
+
+| Feature | Passed | Still to verify |
+| --- | --- | --- |
+| Navigation and themes | Five tabs at 320 × 640, Home greeting, light and dark themes, Settings | Larger system font sizes |
+| Tasks and Home | Add, edit, complete, undo deletion, time blocks, conflicts, free slots, score and local storage | Delivery after reboot |
+| Focus and Insights | Countdown, pause, resume, stop, session recovery, weekly totals and Insights rendering | Background completion on a phone |
+| Goals | Weekly progress, pacing, XP, streak freezes and badge logic | Full badge gallery on device |
+| Dev Track | Live GitHub calendar and LeetCode problem counts, fixture-based parsing, cache and refresh tests | Provider availability over time |
+| Study | Sheet creation, notes, revision, attendance margins, syllabus, exams and playlist progress | Cross-device changes |
+| Quiz | Question parsing, answering, explanations and revision flow with test data | Generation blocked by missing key. Daily quota unverified |
+| Screen time | Permission prompt, time windows, totals and distracting app selection with simulated usage | Comparison with a timed usage sample |
+| Reminders and wake alarm | Scheduling logic, daily toggle, wake settings and dismissal with test services | Locked-screen ringing, repeats and reboot |
+| Accounts and sync | Task and study merge rules, deletion handling and local persistence | Two devices editing concurrently |
+| Crash reporting | No live check | Delivery to Sentry with a configured DSN |
+
+## Physical Android 15 device
+
+The installed 1.6.0 app displayed the Today, Yesterday and Last 7 days
+screen-time views with Usage Access enabled. The weekly view showed a
+daily average. The installed app was signed out.
+
+A separate debug installation (`com.devora.devora.deviceqa`) used the
+updated code, real local storage, the development backend configuration
+and Android services. The test driver used both UI actions and direct
+calls to app services. Sentry was disabled in this installation.
+
+| Device check | Result |
+| --- | --- |
+| Home, theme and Insights | Home and Insights rendered and the theme switched |
+| Task lifecycle | Added, completed, deleted, restored and edited a task. The edit survived relaunch. Next free slot scheduled a task for tomorrow |
+| Task notification | Android registered the reminder and posted the notification. Removing a new task canceled its pending alert |
+| Focus | Started, paused, resumed and stopped. Pause canceled the alert. A shortened session finished, posted a notification and persisted |
+| Dev Track | Fetched both public profiles on the phone and restored GitHub data after restart |
+| Weekly goal | Saved a five-hour goal, restored it and edited the target to six hours |
+| Study | Created a sheet and checked one of two items, recorded one present and one absent class, and advanced a playlist. All three retained progress after restart |
+| Daily reminder | Android registered and canceled the schedule. Delivery at the daily time was not observed |
+| Test wake alarm | A shortened probe checked too early. The standard 10-second test reached the native ringing state and dismissal cleared it |
+| Account and quiz | A signed-out quiz request displayed the sign-in prompt. Email registration, confirmation and re-login succeeded in the QA build |
+| Usage permission | The separate installation displayed the permission prompt without access |
+
+The QA session survived an app update. Supabase returned four task rows,
+one focus session and three study documents. After emptying the QA lists
+locally, sync restored the edited task, focus history, sheet, attendance
+and playlist progress. A temporary task was deleted remotely and stayed
+deleted on the next sync. Sign-out succeeded. The QA package was removed.
+The separate test account and its sample records remain in Supabase.
+
+No physical test covered overnight sleep detection, locked-screen repeat,
+reboot, actual sound volume, or delivery to Sentry. iOS and web were not tested.
+
+## Call and unlock timing
+
+Run the four native timing tests from the repository root.
+
+```bash
+(cd android && ./gradlew :app:testDebugUnitTest --tests com.devora.devora.WakeResetPolicyTest)
+```
+
+All four passed using simulated elapsed time, lock states and call states.
+They cover notification wakes, repeated short unlocks, a call just before
+the five-minute threshold, proximity screen changes and relocking.
+
+For a live check, note the scheduled time in the sleep notification. Receive
+a call, talk for more than five minutes, hang up and lock the phone. Check
+that the deadline is unchanged. Then keep the phone unlocked outside a call
+for five minutes and check that the next lock during the night window
+establishes a new deadline. A real incoming call remains unverified.
+
+## Built-in alarm sound check
+
+The signed Android release contains all three WAV files, verified byte for
+byte. An isolated build on the same phone played Pulse, Sunrise and Bells
+at 25%, then scheduled Sunrise at 30%. Android recorded four MediaPlayer
+starts using the alarm stream. The ten-second alarm entered the ringing
+state and released the player on dismissal. The device's broken system
+ringtone was left unchanged. Acoustic loudness was not measured. Widget tests cover stopping the preview automatically,
+stopping manually, changing volume, saving, canceling and loading old settings.
+
+## Regression tests
+
+Three cases in `test/state_test.dart` failed before the fixes.
+
+- Pausing just after the deadline now records one session at its scheduled end.
+- Pausing while notification permission is pending keeps the focus alert canceled.
+- Deleting a task while permission is pending keeps its reminder canceled.
+
+## Repeat the checks
+
+```bash
+flutter pub get
+flutter analyze --no-fatal-infos
+flutter test
+flutter test tool/live_profiles_test.dart
+flutter build apk --debug --dart-define-from-file=env/dev.json
+```
+
+The live test uses public profiles and needs internet access. It runs
+separately so an external outage cannot fail the offline suite.
+
+## Additional Android checks
+
+Use a test account and a build configured with `env/dev.json`.
+
+1. Sign in on two devices. Create and edit a task and sheet offline, reconnect,
+   then verify edits, deletions and a completed focus session on both devices.
+2. After configuring the secret, generate a quiz in each mode. Verify explanations, offline revision and
+   the quota response in a test environment with a low daily limit.
+3. Test notification permission denial and approval. Schedule a reminder,
+   background a focus session and check that each alert arrives only once.
+4. Set a short wake test, lock the phone, wait for a repeat and dismiss it.
+   Check the daily reminder again after reboot.
+5. Grant Usage Access, use an app for a measured interval, then compare the
+   reported time and distracting-app total. Revoke access and check the prompt.
+
+See the [roadmap](ROADMAP.md) for unimplemented features such as Google
+sign-in, app blocking, notes uploads, teams and the admin panel.

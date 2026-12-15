@@ -116,8 +116,12 @@ class TasksNotifier extends Notifier<List<Task>> {
   static const _key = 'tasks.v1';
   static const tombstonesKey = 'tasks.deleted.v1';
 
+  bool _disposed = false;
+
   @override
   List<Task> build() {
+    _disposed = false;
+    ref.onDispose(() => _disposed = true);
     final raw = ref.watch(sharedPreferencesProvider).getString(_key);
     if (raw == null) return const [];
     try {
@@ -141,6 +145,12 @@ class TasksNotifier extends Notifier<List<Task>> {
   NotificationService get _notifications =>
       ref.read(notificationServiceProvider);
   SyncService get _sync => ref.read(syncServiceProvider);
+
+  Future<void> _requestReminder(Task task) async {
+    final allowed = await _notifications.requestPermission();
+    // The task may have been edited, completed or deleted during the prompt.
+    if (allowed && !_disposed && state.contains(task)) _syncReminder(task);
+  }
 
   void _syncReminder(Task t) {
     final id = taskReminderId(t.id);
@@ -175,7 +185,7 @@ class TasksNotifier extends Notifier<List<Task>> {
     );
     _save([task, ...state]);
     if (remindAt != null) {
-      _notifications.requestPermission().then((_) => _syncReminder(task));
+      _requestReminder(task);
     }
     _sync.pushTask(task);
     return true;
@@ -195,7 +205,7 @@ class TasksNotifier extends Notifier<List<Task>> {
     if (!state.any((t) => t.id == saved.id)) return false;
     _save([for (final t in state) t.id == saved.id ? saved : t]);
     if (saved.remindAt != null) {
-      _notifications.requestPermission().then((_) => _syncReminder(saved));
+      _requestReminder(saved);
     } else {
       _syncReminder(saved);
     }

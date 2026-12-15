@@ -9,17 +9,16 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.media.AudioAttributes
-import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import java.util.Calendar
 
 /**
  * Auto wake alarm: inside the user's night window, the moment the screen goes
  * off counts as "fell asleep"; the alarm is set for that time + sleep length
- * (capped at the latest wake time). Turning the screen on cancels it. When it
- * fires it rings on the alarm stream and repeats every [intervalMin] minutes
+ * (capped at the latest wake time). Brief wakes and calls preserve the deadline.
+ * It rings on the alarm stream and repeats every [intervalMin] minutes
  * until dismissed inside the app.
  */
 object SleepAlarm {
@@ -31,11 +30,11 @@ object SleepAlarm {
     private const val ACTION_WAKE = "com.devora.devora.SLEEP_WAKE"
     // Separate slot so arming on screen-off can't overwrite a pending test.
     private const val ACTION_TEST = "com.devora.devora.SLEEP_TEST"
-    private const val CH_RING = "wake_alarm"
+    private const val CH_RING = "wake_alarm_audio"
     const val CH_WATCH = "sleep_watch"
-    private const val NOTIF_RING = 9001
+    const val NOTIF_RING = 9001
     const val NOTIF_WATCH = 9002
-    private const val RING_MS = 90_000L
+    const val RING_MS = 90_000L
 
     fun prefs(c: Context): SharedPreferences =
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -49,6 +48,8 @@ object SleepAlarm {
         val sleepMin: Int,
         val latestMin: Int, // -1 = no cap
         val intervalMin: Int,
+        val tone: String,
+        val volume: Int,
     )
 
     fun config(c: Context): Config = prefs(c).let {
@@ -59,6 +60,8 @@ object SleepAlarm {
             it.getInt("sleepMin", 6 * 60),
             it.getInt("latestMin", 8 * 60),
             it.getInt("intervalMin", 5),
+            it.getString("tone", null) ?: "pulse",
+            it.getInt("volume", 80),
         )
     }
 
@@ -70,6 +73,8 @@ object SleepAlarm {
             .putInt("sleepMin", cfg.sleepMin)
             .putInt("latestMin", cfg.latestMin)
             .putInt("intervalMin", cfg.intervalMin.coerceIn(1, 60))
+            .putString("tone", cfg.tone)
+            .putInt("volume", cfg.volume.coerceIn(10, 100))
             .apply()
         apply(c)
     }
@@ -132,14 +137,16 @@ object SleepAlarm {
     /** Screen went off at [offAt]: set the wake alarm if inside the window. */
     fun arm(c: Context, offAt: Long) {
         val cfg = config(c)
-        if (!cfg.enabled || isRinging(c) || !inWindow(cfg, offAt)) return
+        // A lock-screen notification or proximity sensor can switch the
+        // display off many times during the same sleep interval.
+        if (!cfg.enabled || !inWindow(cfg, offAt) || isRinging(c) || armedAt(c) != 0L) return
         val wake = wakeTimeFor(cfg, offAt)
         alarmClock(c, wake)
         prefs(c).edit().putLong("armedAt", wake).putLong("asleepAt", offAt).apply()
         SleepMonitorService.refresh(c)
     }
 
-    /** Screen came on: the user is awake, drop the pending alarm. */
+    /** Called after sustained unlocked use or when the alarm is disabled. */
     fun disarm(c: Context) {
         if (isRinging(c)) return
         cancel(c, ACTION_WAKE)
@@ -166,6 +173,15 @@ object SleepAlarm {
         alarmClock(c, System.currentTimeMillis() + cfg.intervalMin * 60_000L)
         ensureChannels(c)
 
+        try {
+            ContextCompat.startForegroundService(c, Intent(c, WakeAudioService::class.java))
+        } catch (e: IllegalStateException) {
+            // Keep the visual/vibration alert if Android restricts background starts.
+            c.getSystemService(NotificationManager::class.java).notify(NOTIF_RING, ringNotification(c))
+        }
+    }
+
+    fun ringNotification(c: Context): Notification {
         val open = PendingIntent.getActivity(
             c, 1,
             Intent(c, MainActivity::class.java)
@@ -173,7 +189,7 @@ object SleepAlarm {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val n = NotificationCompat.Builder(c, CH_RING)
+        return NotificationCompat.Builder(c, CH_RING)
             .setSmallIcon(R.drawable.ic_stat_devora)
             .setContentTitle("Good morning! Time to wake up")
             .setContentText("Open Devora and tap “I’m awake” to stop the alarm")
@@ -185,13 +201,13 @@ object SleepAlarm {
             .setFullScreenIntent(open, true)
             .setTimeoutAfter(RING_MS)
             .build()
-        n.flags = n.flags or Notification.FLAG_INSISTENT
-        c.getSystemService(NotificationManager::class.java).notify(NOTIF_RING, n)
     }
 
     fun dismiss(c: Context, restartMonitor: Boolean = true) {
         cancel(c, ACTION_WAKE)
         cancel(c, ACTION_TEST)
+        WakeAudio.stop()
+        c.stopService(Intent(c, WakeAudioService::class.java))
         prefs(c).edit()
             .putBoolean("ringing", false)
             .putLong("armedAt", 0L)
@@ -248,13 +264,8 @@ object SleepAlarm {
             nm.createNotificationChannel(
                 NotificationChannel(CH_RING, "Wake-up alarm", NotificationManager.IMPORTANCE_HIGH).apply {
                     description = "Rings after your sleep time, even in silent mode"
-                    setSound(
-                        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ALARM)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build(),
-                    )
+                    // The service owns playback and volume. Avoid a second system tone.
+                    setSound(null, null)
                     enableVibration(true)
                     vibrationPattern = longArrayOf(0, 800, 600, 800)
                     setBypassDnd(true)
@@ -289,7 +300,12 @@ object SleepAlarm {
                     alarmClock(c, System.currentTimeMillis() + 5_000L)
                 } else {
                     val armed = armedAt(c)
-                    if (armed > System.currentTimeMillis()) alarmClock(c, armed)
+                    if (armed > System.currentTimeMillis()) {
+                        alarmClock(c, armed)
+                    } else if (armed != 0L) {
+                        // A stale deadline after power-off must not block the next night.
+                        disarm(c)
+                    }
                 }
                 if (!cfg.enabled) return
                 val now = System.currentTimeMillis()

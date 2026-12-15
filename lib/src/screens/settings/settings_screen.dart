@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -297,11 +299,31 @@ class _WakeAlarmCard extends ConsumerWidget {
               '${_tod(cfg.endMin).format(context)}, Devora counts that as '
               'falling asleep and rings ${_hours(cfg.sleepMin)} later'
               '${cfg.latestMin >= 0 ? ' (no later than ${_tod(cfg.latestMin).format(context)})' : ''}. '
-              'Using your phone again resets the count. '
+              'Calls, lock-screen alerts and short unlocks keep your alarm. '
+              'Five continuous minutes with the screen on and unlocked '
+              'outside a call reset it. '
               '${exampleWake == null ? '' : 'Asleep at ${TimeOfDay.fromDateTime(exampleStart).format(context)} → alarm at ${TimeOfDay.fromDateTime(exampleWake).format(context)}.'}',
               style: theme.textTheme.bodySmall
                   ?.copyWith(color: cs.onSurfaceVariant),
             ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.music_note_outlined),
+            title: const Text('Alarm sound'),
+            subtitle: Text('${cfg.tone.label} • ${cfg.volume}%'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              final sound = await showDialog<(AlarmTone, int)>(
+                context: context,
+                builder: (_) => _SoundDialog(
+                  config: cfg,
+                  service: ref.read(sleepAlarmServiceProvider),
+                ),
+              );
+              if (sound != null && context.mounted) {
+                await save(cfg.copyWith(tone: sound.$1, volume: sound.$2));
+              }
+            },
           ),
           const Divider(height: 1),
           ListTile(
@@ -436,3 +458,112 @@ class _WakeAlarmCard extends ConsumerWidget {
   }
 }
 
+
+class _SoundDialog extends StatefulWidget {
+  const _SoundDialog({required this.config, required this.service});
+
+  final SleepAlarmConfig config;
+  final SleepAlarmService service;
+
+  @override
+  State<_SoundDialog> createState() => _SoundDialogState();
+}
+
+class _SoundDialogState extends State<_SoundDialog> {
+  late AlarmTone tone = widget.config.tone;
+  late int volume = widget.config.volume;
+  Timer? timer;
+  bool playing = false;
+  bool failed = false;
+
+  void stop() {
+    timer?.cancel();
+    if (playing) unawaited(widget.service.stopPreview());
+    playing = false;
+  }
+
+  Future<void> preview() async {
+    if (playing) {
+      setState(stop);
+      return;
+    }
+    setState(() {
+      playing = true;
+      failed = false;
+    });
+    timer = Timer(const Duration(seconds: 4), () => setState(stop));
+    try {
+      await widget.service.preview(tone, volume);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        stop();
+        failed = true;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    stop();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Alarm sound'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final option in AlarmTone.values)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(option.label),
+                  selected: option == tone,
+                  trailing: option == tone ? const Icon(Icons.check) : null,
+                  onTap: () => setState(() {
+                    stop();
+                    tone = option;
+                  }),
+                ),
+              const Divider(),
+              Text('Alarm volume • $volume%'),
+              Slider(
+                min: 10,
+                max: 100,
+                divisions: 18,
+                value: volume.toDouble(),
+                label: '$volume%',
+                onChanged: (value) => setState(() {
+                  stop();
+                  volume = value.round();
+                }),
+              ),
+              Text(
+                'Your phone’s alarm volume also affects loudness.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: preview,
+                icon: Icon(playing ? Icons.stop : Icons.play_arrow),
+                label: Text(playing ? 'Stop preview' : 'Preview'),
+              ),
+              if (failed) const Text('Couldn’t play the preview. Try again.'),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, (tone, volume)),
+            child: const Text('Save'),
+          ),
+        ],
+      );
+}

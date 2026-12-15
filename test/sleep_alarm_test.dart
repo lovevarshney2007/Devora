@@ -18,6 +18,19 @@ void main() {
   group('SleepAlarmConfig', () {
     const cfg = SleepAlarmConfig(); // 21:00–05:00, 6 h, latest 08:00
 
+    test('old settings get a built-in tone and safe volume defaults', () {
+      final old = SleepAlarmConfig.fromJson({'enabled': true});
+      expect(old.tone, AlarmTone.pulse);
+      expect(old.volume, 80);
+      expect(old.enabled, isTrue);
+      final saved = old.copyWith(tone: AlarmTone.bells, volume: 55);
+      final restored = SleepAlarmConfig.fromJson(saved.toJson());
+      expect(restored.tone, AlarmTone.bells);
+      expect(restored.volume, 55);
+      expect(SleepAlarmConfig.fromJson({'tone': 'unknown', 'volume': 150}).volume, 100);
+      expect(old.copyWith(volume: 0).volume, 10);
+    });
+
     test('window wraps past midnight', () {
       expect(cfg.inWindow(DateTime(2026, 12, 14, 20, 59)), isFalse);
       expect(cfg.inWindow(DateTime(2026, 12, 14, 21, 0)), isTrue);
@@ -153,6 +166,39 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Settings'));
     await t.pumpAndSettle();
+
+    await t.ensureVisible(find.text('Alarm sound'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Alarm sound'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Bells'));
+    await t.pumpAndSettle();
+    await t.tap(find.byType(Slider));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Preview'));
+    await t.pumpAndSettle();
+    expect(native.previewing, (AlarmTone.bells, 55));
+    await t.tap(find.text('Stop preview'));
+    await t.pumpAndSettle();
+    expect(native.previewing, isNull);
+    await t.tap(find.text('Preview'));
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    expect(native.previewing, isNull);
+    await t.tap(find.text('Save'));
+    await t.pumpAndSettle();
+    expect(find.text('Bells • 55%'), findsOneWidget);
+    expect(native.configured?.tone, AlarmTone.bells);
+    expect(native.configured?.volume, 55);
+    await t.tap(find.text('Alarm sound'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Sunrise'));
+    await t.tap(find.text('Preview'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    expect(native.previewing, isNull);
+    expect(find.text('Bells • 55%'), findsOneWidget);
 
     final toggle = find.text('Wake me after sleep');
     await t.ensureVisible(toggle);

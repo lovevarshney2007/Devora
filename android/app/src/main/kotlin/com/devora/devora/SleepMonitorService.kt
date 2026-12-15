@@ -1,5 +1,6 @@
 package com.devora.devora
 
+import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -8,9 +9,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import java.text.DateFormat
 import java.util.Date
@@ -21,27 +26,74 @@ import java.util.Date
  * is the only way to hear them.
  */
 class SleepMonitorService : Service() {
-    private var windowOver = false
+    private val reset = WakeResetPolicy()
+    private val handler = Handler(Looper.getMainLooper())
+    private val check = Runnable { updateUsage() }
+    private val audio by lazy { getSystemService(AudioManager::class.java) }
+    private val power by lazy { getSystemService(PowerManager::class.java) }
+    private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
+    private var removeModeListener: (() -> Unit)? = null
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
-                Intent.ACTION_SCREEN_OFF -> SleepAlarm.arm(c, System.currentTimeMillis())
-                Intent.ACTION_SCREEN_ON -> {
-                    SleepAlarm.disarm(c)
-                    if (windowOver) stopSelf()
+                Intent.ACTION_SCREEN_OFF -> {
+                    updateUsage(interactive = false)
+                    SleepAlarm.arm(c, System.currentTimeMillis())
                 }
+                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> updateUsage()
             }
         }
+    }
+
+    // Android exposes screen and keyguard state, not other apps' touch events.
+    // Treat all non-normal audio modes (including ringing and VoIP) conservatively.
+    private fun updateUsage(
+        interactive: Boolean = power.isInteractive,
+        mode: Int = audio.mode,
+    ) {
+        handler.removeCallbacks(check)
+        val armed = SleepAlarm.armedAt(this)
+        val watching = interactive && armed > 0 && !SleepAlarm.isRinging(this)
+        val remaining = reset.update(
+            SystemClock.elapsedRealtime(), watching,
+            !keyguard.isKeyguardLocked && !keyguard.isDeviceLocked,
+            mode != AudioManager.MODE_NORMAL,
+        )
+        if (!watching) return
+        if (remaining == 0L) {
+            // Never cancel a wake-up that is already due or ringing.
+            val now = System.currentTimeMillis()
+            if (now >= armed) return
+            SleepAlarm.disarm(this)
+            if (!SleepAlarm.inWindow(SleepAlarm.config(this), now)) stopSelf()
+            return
+        }
+        // Older Android versions lack mode callbacks. Also recheck keyguard
+        // transitions that don't emit USER_PRESENT. Never poll with screen off.
+        val delay = if (Build.VERSION.SDK_INT >= 31 && remaining != null) {
+            remaining
+        } else {
+            minOf(remaining ?: 5000L, 5000L)
+        }
+        handler.postDelayed(check, delay)
     }
 
     override fun onCreate() {
         super.onCreate()
         running = true
         SleepAlarm.ensureChannels(this)
+        if (Build.VERSION.SDK_INT >= 31) {
+            val listener = AudioManager.OnModeChangedListener { mode ->
+                updateUsage(mode = mode)
+            }
+            audio.addOnModeChangedListener(mainExecutor, listener)
+            removeModeListener = { audio.removeOnModeChangedListener(listener) }
+        }
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
         }
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(screen, filter, RECEIVER_NOT_EXPORTED)
@@ -60,13 +112,12 @@ class SleepMonitorService : Service() {
             startForeground(SleepAlarm.NOTIF_WATCH, n)
         }
         if (intent?.action == ACTION_WINDOW_ENDED) {
-            windowOver = true
             if (SleepAlarm.armedAt(this) == 0L) stopSelf()
             return START_NOT_STICKY
         }
         // Already asleep with the screen off when the window opened.
-        val pm = getSystemService(PowerManager::class.java)
-        if (!pm.isInteractive && SleepAlarm.armedAt(this) == 0L) {
+        updateUsage()
+        if (!power.isInteractive && SleepAlarm.armedAt(this) == 0L) {
             SleepAlarm.arm(this, System.currentTimeMillis())
         }
         return START_STICKY
@@ -74,6 +125,8 @@ class SleepMonitorService : Service() {
 
     override fun onDestroy() {
         running = false
+        removeModeListener?.invoke()
+        handler.removeCallbacks(check)
         unregisterReceiver(screen)
         super.onDestroy()
     }

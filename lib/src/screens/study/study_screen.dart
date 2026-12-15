@@ -629,7 +629,7 @@ class SubjectDetailScreen extends ConsumerWidget {
                     child: const Text('Edit counts'),
                   ),
                   const Spacer(),
-                  Text('Required'),
+                  const Text('Required'),
                   const SizedBox(width: 8),
                   DropdownButton<int>(
                     value: s.required,
