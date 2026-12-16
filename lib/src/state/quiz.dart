@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -69,6 +70,8 @@ abstract class QuizApi {
 }
 
 /// Calls the `quiz` Supabase Edge Function, which holds the Gemini key.
+typedef SheetQuestion = ({String question, String sampleAnswer});
+
 class SupabaseQuizApi implements QuizApi {
   final SupabaseClient client;
   SupabaseQuizApi(this.client);
@@ -76,22 +79,53 @@ class SupabaseQuizApi implements QuizApi {
   @override
   Future<List<QuizQuestion>> generate(
       String topic, QuizMode mode, int count) async {
+    final list = await _request({
+      'topic': topic,
+      'mode': mode.name,
+      'count': count,
+    });
+    final qs = [
+      for (final j in list)
+        if (QuizQuestion.tryParse(j, topic: topic) case final q?) q,
+    ];
+    if (qs.isEmpty) {
+      throw const QuizException('Couldn’t make a quiz. Try again.');
+    }
+    return qs;
+  }
+
+  Future<List<SheetQuestion>> generateSheet(
+      String topic, QuizMode mode, int count) async {
+    final list = await _request({
+      'topic': topic,
+      'mode': mode.name,
+      'count': count,
+      'format': 'sheet',
+    });
+    final questions = [
+      for (final row in list)
+        if (row
+            case {
+              'question': final String question,
+              'sample_answer': final String answer
+            })
+          if (question.trim().isNotEmpty && answer.trim().isNotEmpty)
+            (question: question, sampleAnswer: answer),
+    ];
+    if (questions.isEmpty) {
+      throw const QuizException('Couldn’t make a question sheet. Try again.');
+    }
+    return questions;
+  }
+
+  Future<List<dynamic>> _request(Map<String, Object> body) async {
     if (client.auth.currentUser == null) {
       throw const QuizException('Sign in (Settings → Account) to use AI quiz.');
     }
     try {
-      final res = await client.functions.invoke('quiz',
-          body: {'topic': topic, 'mode': mode.name, 'count': count});
+      final res = await client.functions.invoke('quiz', body: body);
       final list = (res.data as Map?)?['questions'];
-      final qs = [
-        if (list is List)
-          for (final j in list)
-            if (QuizQuestion.tryParse(j, topic: topic) case final q?) q,
-      ];
-      if (qs.isEmpty) {
-        throw const QuizException('Couldn’t make a quiz. Try again.');
-      }
-      return qs;
+      return list is List ? list : const [];
     } on FunctionException catch (e) {
       final d = e.details;
       final msg = d is Map && d['error'] is String
@@ -111,6 +145,26 @@ class _NoQuizApi implements QuizApi {
   Future<List<QuizQuestion>> generate(String t, QuizMode m, int c) async =>
       throw const QuizException('AI quiz needs the online account features.');
 }
+
+final questionSheetProvider = FutureProvider.autoDispose
+    .family<List<SheetQuestion>, ({String topic, QuizMode mode, int count})>(
+        (ref, request) async {
+  final client = ref.watch(supabaseClientProvider);
+  if (client == null) {
+    throw const QuizException('Question sheets need an online account.');
+  }
+  ref.watch(authUserProvider);
+  final link = ref.keepAlive();
+  final timer = Timer(const Duration(minutes: 10), link.close);
+  ref.onDispose(timer.cancel);
+  try {
+    return await SupabaseQuizApi(client)
+        .generateSheet(request.topic, request.mode, request.count);
+  } catch (_) {
+    link.close();
+    rethrow;
+  }
+});
 
 final quizApiProvider = Provider<QuizApi>((ref) {
   final client = ref.watch(supabaseClientProvider);
@@ -213,7 +267,10 @@ class QuizHistoryNotifier extends Notifier<QuizHistory> {
     final gone = {for (final q in right) q.question};
     _set(QuizHistory(
       attempts: state.attempts,
-      revise: [for (final q in state.revise) if (!gone.contains(q.question)) q],
+      revise: [
+        for (final q in state.revise)
+          if (!gone.contains(q.question)) q
+      ],
     ));
   }
 }

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:devora/src/screens/study/materials_tab.dart';
 import 'package:devora/src/state/storage.dart';
 import 'package:devora/src/state/study.dart';
 import 'package:devora/src/widgets/common.dart';
@@ -131,20 +132,22 @@ class StudyScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Study'),
-          bottom: const TabBar(tabs: [
+          bottom: const TabBar(isScrollable: true, tabs: [
             Tab(text: 'Sheets'),
             Tab(text: 'Subjects'),
             Tab(text: 'Playlists'),
+            Tab(text: 'AKTU'),
           ]),
         ),
         body: const TabBarView(children: [
           _SheetsTab(),
           _SubjectsTab(),
           _PlaylistsTab(),
+          MaterialsTab(),
         ]),
       ),
     );

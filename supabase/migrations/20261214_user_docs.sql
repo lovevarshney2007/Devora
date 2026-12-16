@@ -15,3 +15,5 @@ create policy "docs: owner all" on public.user_docs for all
 create policy "docs: admin read" on public.user_docs for select
   using ((select public.is_admin()));
 revoke all on public.user_docs from anon;
+
+grant select, insert, update on public.user_docs to authenticated;

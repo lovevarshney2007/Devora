@@ -1,5 +1,28 @@
 # Devora feature verification
 
+## Study and social feature batch
+
+- All 121 Flutter tests passed. Android release and Flutter web builds
+  succeeded. Final Dart analysis reported informational deprecations.
+- Local PostgreSQL checks verified study-material submission and approval,
+  friend request acceptance and focus visibility, team invite membership,
+  shared checklist completion, and cleanup after leaving a team.
+- A mocked Gemini request verified the existing multiple-choice response
+  and the new open-ended question-sheet response.
+- Live deployment and phone verification of this batch are pending.
+  Google OAuth and email confirmation callbacks still need provider
+  configuration and an end-to-end test.
+
+## New Supabase project
+
+Project `phwjnusuwrdycxnvmqow` received the base and study-document
+migrations and the `quiz` function. After an in-place Android update, a
+disposable QA account signed in and Settings reported successful sync.
+The phone opened question one of five in each live Gemini mode. Signed-in
+API reads for tasks, focus sessions and study documents returned HTTP 200.
+The QA account was signed out and removed after testing. The quiz attempts
+were opened through the first question.
+
 ## Version 1.8.0+11
 
 All 121 Flutter tests and six Android unit tests passed on 16 December 2026. Analysis reported 36
@@ -9,7 +32,7 @@ informational Material import deprecations and no errors or warnings.
 - Adaptive planning checks cover opt-in, missed blocks, overlap avoidance, reminder offsets, completed tasks, next-day rollover and tasks too long to fit.
 - Weekly report checks cover the seven-day boundary, prior period, task totals and question-weighted topic accuracy.
 - The offline bank has 15 questions across three modes. A widget test simulates a missing API key, finishes the Understand set and creates five revision tasks.
-- Live Gemini generation remains unverified. The last live test reported a missing server secret. See [backend setup](#live-blocker). No physical audio, incoming call or overnight test was run for this release.
+- The initial device run hit the missing-secret error described in the historical 1.6 results. Live generation was later verified on the [replacement project](#new-supabase-project). Physical audio, incoming call and overnight checks remain pending.
 
 ### Physical phone check
 
@@ -68,7 +91,7 @@ displayed the occurrence count. The task draft was discarded.
 
 ## Version 1.6.0+9 · 15 December 2026
 
-## Live blocker
+### Historical live quiz blocker
 
 **AI quiz generation failed on Android in Understand, Interview and Placement.**
 The deployed Supabase `quiz` function returned a missing API key error for
@@ -79,7 +102,7 @@ Set `GEMINI_API_KEY` in the Supabase project's Edge Function secrets.
 Keep the key out of the Flutter build and source control. Retest each
 mode with a signed-in account, submit answers and check the revision list.
 
-## Results
+### Results
 
 All 105 local tests and both live profile checks passed. Static analysis
 reported 31 informational Flutter Material import deprecations and no
@@ -198,5 +221,4 @@ Use a test account and a build configured with `env/dev.json`.
 5. Grant Usage Access, use an app for a measured interval, then compare the
    reported time and distracting-app total. Revoke access and check the prompt.
 
-See the [roadmap](ROADMAP.md) for unimplemented features such as Google
-sign-in, notes uploads, teams and the admin panel.
+See the [roadmap](ROADMAP.md) for current implementation and deployment status.

@@ -27,6 +27,14 @@ class SettingsScreen extends ConsumerWidget {
           if (Env.supabaseConfigured) ...[
             const SectionHeader('Account'),
             const _AccountCard(),
+            if (ref.watch(authUserProvider).valueOrNull?.appMetadata['role'] ==
+                'admin')
+              ListTile(
+                leading: const Icon(Icons.fact_check_outlined),
+                title: const Text('Review study materials'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push(Routes.admin),
+              ),
             const SizedBox(height: 24),
           ],
           const SectionHeader('Reminders'),

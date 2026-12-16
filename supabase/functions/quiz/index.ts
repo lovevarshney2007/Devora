@@ -52,15 +52,18 @@ Deno.serve(async (req) => {
   const { data: { user } } = await userClient.auth.getUser();
   if (!user) return json({ error: "Sign in to use the AI quiz." }, 401);
 
-  let body: { topic?: string; mode?: string; count?: number };
+  let body: { topic?: string; mode?: string; count?: number; format?: string };
   try {
     body = await req.json();
   } catch {
     return json({ error: "Bad request" }, 400);
   }
+  if (!body || typeof body !== "object") return json({ error: "Bad request" }, 400);
+  const sheet = body.format === "sheet";
   const topic = (body.topic ?? "").toString().trim().slice(0, 120);
-  const mode = MODES[body.mode ?? ""] ? body.mode! : "understand";
-  const count = Math.min(10, Math.max(3, Number(body.count) || 5));
+  const mode = typeof body.mode === "string" && Object.hasOwn(MODES, body.mode)
+    ? body.mode : "understand";
+  const count = Math.min(10, Math.max(3, Math.trunc(Number(body.count) || 5)));
   if (topic.length < 2) return json({ error: "Enter a topic." }, 400);
 
   const key = Deno.env.get("GEMINI_API_KEY");
@@ -80,8 +83,9 @@ Deno.serve(async (req) => {
   }
 
   const model = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
-  const prompt =
-    `Write ${count} multiple-choice questions for a computer science student ` +
+  const prompt = sheet
+    ? `Write ${count} open-ended practice questions about "${topic}" for a computer science student. ${MODES[mode]} Arrange questions from fundamentals to the selected level. Include a concise sample answer for each. Return an empty questions array for non-study topics.`
+    : `Write ${count} multiple-choice questions for a computer science student ` +
     `on the topic: "${topic}". ${MODES[mode]} ` +
     `Each question has exactly 4 options and one correct answer. Keep ` +
     `questions self-contained and under 60 words; put any code inline. ` +
@@ -105,13 +109,16 @@ Deno.serve(async (req) => {
                 type: "ARRAY",
                 items: {
                   type: "OBJECT",
-                  properties: {
+                  properties: sheet ? {
+                    question: { type: "STRING" },
+                    sample_answer: { type: "STRING" },
+                  } : {
                     question: { type: "STRING" },
                     options: { type: "ARRAY", items: { type: "STRING" } },
                     answer: { type: "INTEGER" },
                     explanation: { type: "STRING" },
                   },
-                  required: ["question", "options", "answer", "explanation"],
+                  required: sheet ? ["question", "sample_answer"] : ["question", "options", "answer", "explanation"],
                 },
               },
             },
@@ -127,6 +134,21 @@ Deno.serve(async (req) => {
   }
   const out = await res.json();
   const text = out?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+  if (sheet) {
+    try {
+      const list = (JSON.parse(text) as { questions?: unknown })?.questions;
+      if (Array.isArray(list)) {
+        const questions = list.filter((q) =>
+          typeof q?.question === "string" && q.question.trim() &&
+          typeof q?.sample_answer === "string" && q.sample_answer.trim()
+        ).slice(0, count);
+        if (questions.length) return json({ topic, mode, questions });
+      }
+    } catch {
+      // Invalid model output is handled below.
+    }
+    return json({ error: "Couldn't make a question sheet. Try a clearer topic." }, 422);
+  }
   let questions: Question[] = [];
   try {
     questions = validQuestions(JSON.parse(text));

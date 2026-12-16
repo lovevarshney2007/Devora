@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:devora/src/config/env.dart';
 import 'package:devora/src/state/sync.dart';
 
 /// Email + password sign-in / sign-up.
@@ -19,6 +21,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
   bool _signUp = false;
   bool _busy = false;
   bool _showPassword = false;
+  bool _awaitingAuthCallback = false;
   String? _error;
   String? _info;
 
@@ -34,6 +37,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     final auth = ref.read(supabaseClientProvider)?.auth;
     if (auth == null) return;
     setState(() {
+      _awaitingAuthCallback = false;
       _busy = true;
       _error = null;
       _info = null;
@@ -41,10 +45,18 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     try {
       final email = _cleanEmail(_email.text);
       if (_signUp) {
-        final res = await auth.signUp(email: email, password: _password.text);
+        final emailRedirect =
+            !kIsWeb && Env.emailAuthDeepLink ? Env.authCallback : null;
+        final res = await auth.signUp(
+          email: email,
+          password: _password.text,
+          emailRedirectTo: emailRedirect,
+        );
+        if (!mounted) return;
         if (res.session == null) {
           setState(() {
             _signUp = false;
+            _awaitingAuthCallback = emailRedirect != null;
             _info = 'Account created. Open the confirmation link we sent to '
                 '$email, then sign in here.';
           });
@@ -55,10 +67,44 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       }
       if (mounted) Navigator.of(context).pop();
     } on AuthException catch (e) {
+      if (!mounted) return;
       setState(() => _error = _friendly(e.message));
     } catch (_) {
+      if (!mounted) return;
       setState(() => _error =
           'Couldn’t reach the server. Check your connection and try again.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _signInWithGoogle() async {
+    final auth = ref.read(supabaseClientProvider)?.auth;
+    if (auth == null) return;
+    setState(() {
+      _awaitingAuthCallback = true;
+      _busy = true;
+      _error = null;
+      _info = null;
+    });
+    try {
+      final launched = await auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: kIsWeb ? null : Env.authCallback,
+      );
+      if (!launched && mounted) {
+        setState(() {
+          _awaitingAuthCallback = false;
+          _error = 'Couldn’t open Google sign-in. Try again.';
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _awaitingAuthCallback = false;
+          _error = 'Couldn’t start Google sign-in. Try again.';
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -80,6 +126,12 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(authUserProvider, (_, next) {
+      if (_awaitingAuthCallback && next.valueOrNull != null) {
+        _awaitingAuthCallback = false;
+        Navigator.of(context).maybePop();
+      }
+    });
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: Text(_signUp ? 'Create account' : 'Sign in')),
@@ -156,13 +208,21 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             const SizedBox(height: 24),
             FilledButton(
               onPressed: _busy ? null : _submit,
-              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+              style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52)),
               child: _busy
                   ? const SizedBox.square(
                       dimension: 20,
                       child: CircularProgressIndicator(strokeWidth: 2))
                   : Text(_signUp ? 'Create account' : 'Sign in'),
             ),
+            if (Env.googleSignIn) ...[
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: _busy ? null : _signInWithGoogle,
+                child: const Text('Continue with Google'),
+              ),
+            ],
             const SizedBox(height: 8),
             TextButton(
               onPressed: _busy

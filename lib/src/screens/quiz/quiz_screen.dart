@@ -57,6 +57,19 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     }
   }
 
+  void _openQuestionSheet() {
+    final topic = _topic.text.trim();
+    if (topic.length < 2) {
+      setState(() => _error = 'Enter a topic for the question sheet.');
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    final request = (topic: topic, mode: _mode, count: _count);
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => _QuestionSheetScreen(request: request),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -128,6 +141,11 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                       : const Icon(Icons.auto_awesome),
                   label: Text(_loading ? 'Making your quiz…' : 'Make quiz'),
                 ),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: _loading ? null : _openQuestionSheet,
+                  child: const Text('Make question sheet'),
+                ),
               ],
             ),
           ),
@@ -183,6 +201,53 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
           ],
         ],
       ),
+    );
+  }
+}
+
+class _QuestionSheetScreen extends ConsumerWidget {
+  const _QuestionSheetScreen({required this.request});
+
+  final ({String topic, QuizMode mode, int count}) request;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = questionSheetProvider(request);
+    return Scaffold(
+      appBar: AppBar(title: Text(request.topic)),
+      body: ref.watch(provider).when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (error, _) => Center(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(error is QuizException
+                        ? error.message
+                        : 'Couldn’t load the question sheet.'),
+                    TextButton(
+                      onPressed: () => ref.invalidate(provider),
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            data: (questions) => ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: questions.length,
+              itemBuilder: (_, index) => ExpansionTile(
+                title: Text('${index + 1}. ${questions[index].question}'),
+                children: [
+                  ListTile(
+                    title: const Text('Sample answer'),
+                    subtitle: Text(questions[index].sampleAnswer),
+                  ),
+                ],
+              ),
+            ),
+          ),
     );
   }
 }

@@ -15,6 +15,10 @@ abstract final class Env {
   static bool get supabaseConfigured =>
       supabaseUrl.isNotEmpty && supabasePublishableKey.isNotEmpty;
 
+  static const googleSignIn = bool.fromEnvironment('GOOGLE_SIGN_IN');
+  static const emailAuthDeepLink = bool.fromEnvironment('EMAIL_AUTH_DEEP_LINK');
+  static const authCallback = 'com.devora.devora://auth/callback';
+
   /// Sentry DSN. Public by design (it only allows sending events). Empty
   /// disables crash reporting.
   static const sentryDsn = String.fromEnvironment('SENTRY_DSN');

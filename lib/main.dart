@@ -28,6 +28,9 @@ import 'package:devora/src/screens/settings/settings_screen.dart';
 import 'package:devora/src/screens/wake/wake_screen.dart';
 import 'package:devora/src/screens/goals/goals_screen.dart';
 import 'package:devora/src/screens/study/study_screen.dart';
+import 'package:devora/src/screens/social/friends_screen.dart';
+import 'package:devora/src/screens/social/study_teams_screen.dart';
+import 'package:devora/src/screens/study/material_review_screen.dart';
 import 'package:devora/src/screens/quiz/quiz_screen.dart';
 import 'package:devora/src/screens/screen_time/screen_time_screen.dart';
 import 'package:devora/src/state/screen_time.dart';
@@ -149,6 +152,9 @@ GoRouter createRouter() => GoRouter(
           path: Routes.wake,
           builder: (context, state) => const WakeScreen(),
         ),
+        GoRoute(path: Routes.admin, builder: (_, __) => const MaterialReviewScreen()),
+        GoRoute(path: Routes.studyTeams, builder: (_, __) => const StudyTeamsScreen()),
+        GoRoute(path: Routes.friends, builder: (_, __) => const FriendsScreen()),
         GoRoute(path: Routes.planner, builder: (_, __) => const PlannerScreen()),
         GoRoute(path: Routes.sleep, builder: (_, __) => const SleepScreen()),
         GoRoute(path: Routes.placements, builder: (_, __) => const PlacementScreen()),

@@ -12,6 +12,9 @@ abstract final class Routes {
   static const wake = '/wake';
   static const goals = '/goals';
   static const study = '/study';
+  static const friends = '/friends';
+  static const studyTeams = '/study-teams';
+  static const admin = '/admin';
   static const quiz = '/quiz';
   static const screenTime = '/screen-time';
 }

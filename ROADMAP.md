@@ -10,7 +10,7 @@ policy, and no secrets inside the app.
 
 ## Version 1.8
 
-Smart revision, adaptive planning, a weekly performance comparison and three offline quiz sets are implemented. Live AI generation still needs the Gemini secret on Supabase. See [setup and limits](README.md#new-in-18).
+Smart revision, adaptive planning, a weekly performance comparison and three offline quiz sets are implemented. Live AI quizzes were verified on the replacement Supabase project. See [setup and limits](README.md#new-in-18).
 
 ## Implementation status
 
@@ -29,16 +29,15 @@ device test notes below describe the original milestones.
 | 🧪 | Auto wake alarm (v1.4.0): screen-off inside a night window counts as sleep; rings after the chosen sleep length (capped at a latest wake time), repeats every N min until "I'm awake" in the app; native foreground service + alarm-clock alarms — device test pending |
 | ✅ | Phase 3 (v1.5.0): weekly goals (focus, tasks, LeetCode solved, GitHub contributions) with progress rings and on/behind pace, XP & levels, activity streak, last-week review; cards on Home and Dev Track — device test pending |
 | ✅ | Phase 4 (v1.5.0, local): Study hub — sheets (paste a list; done / revise / notes), subjects (attendance with "can miss N / attend N", syllabus checklist, exam countdown), YouTube playlist progress (manual ticks) — device test pending |
-| ✅ | Phase 5 (v1.5.0): AI quiz — Supabase Edge Function `quiz` calls Gemini (key only in function secrets, per-user daily limit), 3 modes, explanations, wrong answers → offline revise list — **`GEMINI_API_KEY` must be set in Dashboard → Edge Functions → Secrets** (MCP secret storage is paused), device test pending |
+| ✅ | Phase 5 (v1.5.0): AI quiz — Supabase Edge Function `quiz` calls Gemini (key only in function secrets, per-user daily limit), 3 modes, explanations, wrong answers → offline revise list — the replacement project stores `GEMINI_API_KEY` in Edge Function Secrets, all three modes verified on Android |
 | ✅ | Phase 7 (v1.5.0, part): Screen time — per-app foreground time via UsageStatsManager (Usage access), today / yesterday / 7-day average, distracting apps (editable) — device test pending at that milestone |
-| ⏳ | Phase 1 (rest): Google sign-in, drift database (deferred until data volume needs queries — see below) |
+| ⏳ | Phase 1 (rest): enable and verify Google sign-in, drift database (deferred until data volume needs queries — see below) |
 | ✅ | v1.6.0: streak freezes (1 per 7 active days, max 2) and 11 badges (3); Study hub sync to Supabase `user_docs`, last-write-wins with tombstones (4); AI quiz model → `gemini-3.5-flash-lite` (2.5-flash closed to new keys) — device test pending |
 | ✅ | v1.7.0 adds daily planning, finite recurring task series, optional Android Strict Focus, on-device sleep estimates and a placement tracker. See [setup and limits](README.md#new-in-17). |
-| ⏳ | Not done yet: AKTU notes upload (4), Social/teams + FCM (6, needs a Firebase project), Play distribution review for Strict Focus, admin panel (8), Google sign-in (needs OAuth client IDs) |
+| 🧪 | Implemented and tested locally: AKTU links and admin review, friend requests and focus comparison, study teams and shared checklists, AI question sheets, Google OAuth and email confirmation callbacks. Backend deployment and device verification are pending for this batch. |
+| ⏳ | Pending: direct PDF uploads, friends’ streak and sheet-progress comparisons, FCM, the broader admin panel, and Strict Focus Play distribution review. |
 
-The December 15 Android run verified live account sync and reminder delivery.
-AI quiz generation is blocked in all three modes by a missing server key.
-See [device results](TESTING.md#physical-android-15-device).
+See [the replacement backend test](TESTING.md#new-supabase-project) and [the feature batch checks](TESTING.md#study-and-social-feature-batch).
 
 ## Phases
 
@@ -102,12 +101,12 @@ See [device results](TESTING.md#physical-android-15-device).
 - Manage users, uploaded notes/material (approve/reject), sheets, quiz content,
   reports; admin role enforced by Supabase row-level security, not by the UI
 
-## Decisions (2026-12-13)
-1. Backend: **Supabase** — project `devora` (ref `owkypfogblugzaqiezfe`, ap-south-1, free plan)
+## Decisions
+1. Backend: **Supabase** — project `devora` (ref `phwjnusuwrdycxnvmqow`, eu-west-1, free plan)
 2. Admin panel: **Flutter web**
 3. AI: **Google Gemini API** (free tier), called only from a Supabase Edge Function; key stored as a function secret
 4. Study material: link to and credit source sites; only host files whose licence or owner allows redistribution
 
 ## Still open
 1. Final Android applicationId (currently `com.devora.devora` — cannot change after Play Store release)
-2. Supabase email confirmation redirect (currently Supabase default; needs a deep link or hosted page)
+2. Enable and verify the implemented email confirmation deep link and Google provider in the deployed Supabase project

@@ -2,5 +2,7 @@
   "APP_ENV": "dev",
   "SUPABASE_URL": "https://YOUR-PROJECT.supabase.co",
   "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_...",
+  "GOOGLE_SIGN_IN": false,
+  "EMAIL_AUTH_DEEP_LINK": false,
   "SENTRY_DSN": ""
 }

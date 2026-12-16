@@ -80,10 +80,10 @@ cp env/example.json env/dev.json   # fill in Supabase URL + publishable key, opt
 ```
 
 `env/*.json` is gitignored. Without Supabase configuration, local features work offline.
-Account sync and quiz generation require the backend. The last device run
-found a missing `GEMINI_API_KEY` in the deployed quiz function. See the
-[verification report](TESTING.md#live-blocker) for setup and retesting. Dev Track can still
-fetch public profiles with an internet connection.
+Account sync and quiz generation use Supabase. The current Devora project
+is `phwjnusuwrdycxnvmqow`. Email sign-in, sync and all three live quiz modes
+were verified on Android with that project. [Device results](TESTING.md#new-supabase-project)
+Dev Track can still fetch public profiles with an internet connection.
 
 ## Run / build
 
@@ -110,7 +110,48 @@ publish updates to the same Play Store listing.
 
 ## Backend
 
-Supabase: `profiles`, `tasks`, `focus_sessions`, `user_docs`, all with row-level security
-(users see only their own rows; `role = 'admin'` can read all for the admin
-panel). Secrets such as the Gemini API key belong in Edge Function secrets,
-never in this app.
+The Supabase migrations establish tasks, focus sessions, study documents,
+quiz usage, study materials, friends and teams. Row-level security and
+authenticated RPCs enforce access. Store `GEMINI_API_KEY` in Edge Function
+Secrets.
+
+The replacement project has the base and study-document migrations applied.
+The AKTU materials, Friends and Study Teams migrations and the question-sheet
+function update are pending deployment. Target the intended project explicitly.
+
+```bash
+supabase db push --remote=phwjnusuwrdycxnvmqow
+supabase functions deploy quiz --remote=phwjnusuwrdycxnvmqow --use-api
+```
+
+### Optional sign-in providers
+
+Allow `com.devora.devora://auth/callback` in Supabase Authentication → URL
+Configuration. To open the native app from sign-up email links, set
+`EMAIL_AUTH_DEEP_LINK` to `true` in the build environment. Rebuild after changing
+the setting.
+
+For Google sign-in, create a Google OAuth web client with the Supabase callback
+listed in the Google provider settings as an authorized redirect URI. Enter
+that client's ID and secret in Supabase Authentication → Providers → Google.
+Set `GOOGLE_SIGN_IN` to `true` in the app build environment. For a web build, set
+the Supabase Site URL to the deployed app URL. Keep the Google client secret in
+the Supabase Dashboard. [Supabase Google setup](https://supabase.com/docs/guides/auth/social-login/auth-google)
+
+### Study materials and teams
+
+The AKTU tab in Study accepts HTTPS links to material users have permission to
+share. A signed-in reviewer with `app_metadata.role = admin` can approve or
+reject links under Settings → Review study materials or the web `/admin` route.
+Only approved links are visible to everyone. Set the admin role from a trusted
+Supabase admin context.
+
+Under Home → Friends, choose a username to send or accept friend requests.
+Accepted friends can view each other's focus totals for the last seven days.
+Open Study teams from the Friends toolbar to create or join a team by invite
+code. Team members can check off items on shared copies of study sheets and view
+member focus totals for the current UTC week.
+
+The AI quiz screen can also generate open-ended question sheets with expandable
+sample answers. Apply the new Supabase migrations before releasing the app and
+redeploy the `quiz` Edge Function to enable question sheets.

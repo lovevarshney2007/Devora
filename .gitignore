@@ -54,3 +54,6 @@ app.*.map.json
 /env/*.json
 !/env/example.json
 android/.kotlin/
+
+# Supabase CLI project link and cache
+/supabase/.temp/
