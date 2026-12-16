@@ -1,3 +1,4 @@
+import '../../widgets/strict_focus_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -31,6 +32,8 @@ class FocusClockScreen extends ConsumerWidget {
           _TimerDial(),
           SizedBox(height: 24),
           _Controls(),
+          SizedBox(height: 16),
+          StrictFocusCard(),
           SizedBox(height: 32),
           _History(),
         ],

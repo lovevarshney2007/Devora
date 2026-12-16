@@ -16,6 +16,9 @@ import 'package:devora/src/state/sync.dart';
 import 'package:devora/src/state/theme_mode.dart';
 import 'package:devora/src/widgets/app_shell.dart';
 import 'package:devora/src/screens/dashboard/home_screen.dart';
+import 'package:devora/src/screens/dashboard/planner_screen.dart';
+import 'package:devora/src/screens/dashboard/sleep_screen.dart';
+import 'package:devora/src/screens/dashboard/placement_screen.dart';
 import 'package:devora/src/screens/dashboard/focus_clock_screen.dart';
 import 'package:devora/src/screens/dashboard/task_management_screen.dart';
 import 'package:devora/src/screens/dashboard/dev_track_screen.dart';
@@ -146,6 +149,9 @@ GoRouter createRouter() => GoRouter(
           path: Routes.wake,
           builder: (context, state) => const WakeScreen(),
         ),
+        GoRoute(path: Routes.planner, builder: (_, __) => const PlannerScreen()),
+        GoRoute(path: Routes.sleep, builder: (_, __) => const SleepScreen()),
+        GoRoute(path: Routes.placements, builder: (_, __) => const PlacementScreen()),
         // Full-screen pages above the tab bar, with a back button.
         GoRoute(
           path: Routes.goals,

@@ -26,10 +26,11 @@ device test notes below describe the original milestones.
 | ✅ | Phase 3 (v1.5.0): weekly goals (focus, tasks, LeetCode solved, GitHub contributions) with progress rings and on/behind pace, XP & levels, activity streak, last-week review; cards on Home and Dev Track — device test pending |
 | ✅ | Phase 4 (v1.5.0, local): Study hub — sheets (paste a list; done / revise / notes), subjects (attendance with "can miss N / attend N", syllabus checklist, exam countdown), YouTube playlist progress (manual ticks) — device test pending |
 | ✅ | Phase 5 (v1.5.0): AI quiz — Supabase Edge Function `quiz` calls Gemini (key only in function secrets, per-user daily limit), 3 modes, explanations, wrong answers → offline revise list — **`GEMINI_API_KEY` must be set in Dashboard → Edge Functions → Secrets** (MCP secret storage is paused), device test pending |
-| ✅ | Phase 7 (v1.5.0, part): Screen time — per-app foreground time via UsageStatsManager (Usage access), today / yesterday / 7-day average, distracting apps (editable) — device test pending; app blocking not done |
+| ✅ | Phase 7 (v1.5.0, part): Screen time — per-app foreground time via UsageStatsManager (Usage access), today / yesterday / 7-day average, distracting apps (editable) — device test pending at that milestone |
 | ⏳ | Phase 1 (rest): Google sign-in, drift database (deferred until data volume needs queries — see below) |
 | ✅ | v1.6.0: streak freezes (1 per 7 active days, max 2) and 11 badges (3); Study hub sync to Supabase `user_docs`, last-write-wins with tombstones (4); AI quiz model → `gemini-3.5-flash-lite` (2.5-flash closed to new keys) — device test pending |
-| ⏳ | Not done yet: AKTU notes upload (4), Social/teams + FCM (6, needs a Firebase project), focus-mode app blocking (7, Play policy review), admin panel (8), Google sign-in (needs OAuth client IDs) |
+| ✅ | v1.7.0 adds daily planning, finite recurring task series, optional Android Strict Focus, on-device sleep estimates and a placement tracker. See [setup and limits](README.md#new-in-17). |
+| ⏳ | Not done yet: AKTU notes upload (4), Social/teams + FCM (6, needs a Firebase project), Play distribution review for Strict Focus, admin panel (8), Google sign-in (needs OAuth client IDs) |
 
 The December 15 Android run verified live account sync and reminder delivery.
 AI quiz generation is blocked in all three modes by a missing server key.

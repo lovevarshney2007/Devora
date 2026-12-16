@@ -1,0 +1,3 @@
+<resources>
+    <string name="focus_description">During a strict focus timer, Devora checks selected app window changes and returns you to Home. It does not read screen content. Pause or stop the timer to resume access.</string>
+</resources>

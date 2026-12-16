@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import '../../routes.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:devora/src/state/tasks.dart';
@@ -20,7 +22,10 @@ class TaskManagementScreen extends ConsumerWidget {
     final allTasks = ref.watch(tasksProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Tasks')),
+      appBar: AppBar(title: const Text('Tasks'), actions: [
+        IconButton(tooltip: 'Daily planner', icon: const Icon(Icons.event_available_outlined),
+          onPressed: () => context.push(Routes.planner)),
+      ]),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => showAddTaskSheet(context),
         icon: const Icon(Icons.add),

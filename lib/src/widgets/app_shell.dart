@@ -1,3 +1,4 @@
+import '../state/strict_focus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -57,6 +58,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(
+      onResume: () => ref.invalidate(strictAccessProvider),
       onShow: () {
         // The timer is wall-clock based; refresh it at once on return, and
         // pick up changes made on other devices.
@@ -109,6 +111,7 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(strictBridgeProvider);
     // Sync whenever someone signs in (including a restored session at start).
     ref.listen(authUserProvider, (prev, next) {
       final before = prev?.valueOrNull?.id;

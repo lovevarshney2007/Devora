@@ -435,6 +435,9 @@ class _Tools extends ConsumerWidget {
         ? 'Sheets, subjects, attendance, playlists'
         : '${exams.first.name}: ${examCountdown(exams.first.examAt!, now)}';
     final tools = [
+      (Icons.event_available_outlined, 'Daily planner', 'Fit tasks into free time', Routes.planner),
+      (Icons.work_outline, 'Placements', 'Applications, rounds and offers', Routes.placements),
+      (Icons.bedtime_outlined, 'Sleep analytics', 'Weekly estimates and sleep history', Routes.sleep),
       (Icons.menu_book_outlined, 'Study', studySubtitle, Routes.study),
       (Icons.auto_awesome_outlined, 'AI quiz',
           'Quiz yourself on any topic', Routes.quiz),

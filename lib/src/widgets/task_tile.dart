@@ -151,8 +151,8 @@ class _Meta extends StatelessWidget {
       children: [
         Icon(icon, size: 14, color: color),
         const SizedBox(width: 4),
-        Text(text,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color)),
+        Flexible(child: Text(text,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color))),
       ],
     );
   }
@@ -199,6 +199,8 @@ class _TaskSheetState extends ConsumerState<_TaskSheet> {
   DateTime? _picked;
   TimeOfDay? _start;
   int _durationMin = 30;
+  int _repeatDays = 0;
+  int _count = 7;
   _RemindMode _remind = _RemindMode.none;
   TimeOfDay? _customRemind;
   String? _error;
@@ -383,6 +385,8 @@ class _TaskSheetState extends ConsumerState<_TaskSheet> {
         : n.add(
             _controller.text,
             due: _due,
+            repeatDays: _repeatDays == 0 ? 1 : _repeatDays,
+            occurrences: _repeatDays == 0 ? 1 : _count,
             startAt: start,
             duration: start == null ? null : _duration,
             remindAt: _remindAt,
@@ -600,7 +604,37 @@ class _TaskSheetState extends ConsumerState<_TaskSheet> {
               ),
             ],
           ),
-          const SizedBox(height: 24),
+          if (!_editing) ...[
+            const SizedBox(height: 8),
+            Row(children: [
+              const Icon(Icons.repeat, size: 20),
+              const SizedBox(width: 8),
+              const Expanded(child: Text('Repeat')),
+              DropdownButton<int>(
+                value: _repeatDays,
+                onChanged: (v) => setState(() => _repeatDays = v!),
+                items: [
+                  const DropdownMenuItem(value: 0, child: Text('Once')),
+                  const DropdownMenuItem(value: 1, child: Text('Daily')),
+                  const DropdownMenuItem(value: 7, child: Text('Weekly')),
+                  for (var i = 2; i <= 30; i++)
+                    if (i != 7) DropdownMenuItem(value: i, child: Text('Every $i days')),
+                ],
+              ),
+            ]),
+            if (_repeatDays > 0) ...[
+              Row(children: [
+                const Expanded(child: Text('Total occurrences')),
+                DropdownButton<int>(
+                  value: _count,
+                  onChanged: (v) => setState(() => _count = v!),
+                  items: [for (var i = 2; i <= 30; i++) DropdownMenuItem(value: i, child: Text('$i'))],
+                ),
+              ]),
+              Text('Creates $_count independent tasks starting ${formatDate(_blockDay)}. Edit or delete each date separately.',style: theme.textTheme.bodySmall),
+            ],
+          ],
+          const SizedBox(height: 16),
           FilledButton(
             onPressed: _submit,
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),

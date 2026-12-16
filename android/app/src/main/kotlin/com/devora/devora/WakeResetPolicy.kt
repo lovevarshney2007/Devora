@@ -2,6 +2,7 @@ package com.devora.devora
 
 /** A new uninterrupted, unlocked interval is required after every call or lock. */
 internal class WakeResetPolicy {
+    companion object { const val GRACE_MS = 5 * 60_000L }
     private var since: Long? = null
 
     /** Uses elapsed realtime so a wall-clock change cannot shorten the grace period. */
@@ -11,6 +12,6 @@ internal class WakeResetPolicy {
             return null
         }
         val start = since ?: now.also { since = it }
-        return (start + 5 * 60_000L - now).coerceAtLeast(0L)
+        return (start + GRACE_MS - now).coerceAtLeast(0L)
     }
 }

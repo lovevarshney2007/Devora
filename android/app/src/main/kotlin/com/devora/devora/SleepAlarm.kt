@@ -294,7 +294,11 @@ object SleepAlarm {
                 startMonitor(c)
             }
             ACTION_WINDOW_END -> SleepMonitorService.windowEnded(c)
-            ACTION_WAKE, ACTION_TEST -> ring(c)
+            ACTION_WAKE -> {
+                SleepHistory.record(c, System.currentTimeMillis())
+                ring(c)
+            }
+            ACTION_TEST -> ring(c)
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 if (isRinging(c)) {
                     alarmClock(c, System.currentTimeMillis() + 5_000L)

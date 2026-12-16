@@ -65,6 +65,7 @@ class SleepMonitorService : Service() {
             // Never cancel a wake-up that is already due or ringing.
             val now = System.currentTimeMillis()
             if (now >= armed) return
+            SleepHistory.record(this, now - WakeResetPolicy.GRACE_MS)
             SleepAlarm.disarm(this)
             if (!SleepAlarm.inWindow(SleepAlarm.config(this), now)) stopSelf()
             return

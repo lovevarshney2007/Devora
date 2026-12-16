@@ -1,6 +1,51 @@
 # Devora feature verification
 
-Version 1.6.0+9 · 15 December 2026
+## Version 1.7.0+10
+
+All 115 Flutter tests and six native Android tests passed. Static analysis
+reported 36 informational Material import deprecations and no errors or warnings.
+
+The new Flutter tests cover planner ordering, occupied slots, exclusions,
+preview and apply on a 320-pixel screen, recurring dates and reminders,
+placement validation and persistence, sleep totals and history, and the
+Strict Focus consent, selection and timer flow with a simulated Android
+channel. Native tests check selected app matching, deadlines, inactive
+sessions and call exemptions.
+
+Repeat the native tests with `(cd android && ./gradlew :app:testDebugUnitTest)`.
+Run `flutter test` for the local Flutter suite.
+
+### Physical phone check on 16 December 2026
+
+The signed arm64 release installed in place on Android 15. Android reported
+version 1.7.0, build 10. The planner opened, showed Apply plan, and switched
+to Tomorrow. The Focus screen displayed Strict focus. Sleep history opened
+from Insights. The new application form opened and was canceled. The
+repeat menu listed daily, weekly and custom intervals. Selecting Daily
+displayed the occurrence count. The task draft was discarded.
+
+### Follow-up on the Android 15 phone
+
+- With the owner's Accessibility permission, Strict Focus redirected Calculator
+  to Home during a running timer. Calculator opened normally after pause and
+  stop. Its original selection and the in-app switch were restored. Automatic
+  expiry is covered by a native test, not a full-length phone session.
+- An isolated QA build registered three repeating reminders. Completing
+  one left two scheduled. The planner skipped an excluded item and placed
+  a task after a fixed block. The plan and occurrences survived a process restart.
+- The QA placement record retained its stage, date and notes after restart.
+  Deletion and restoration passed. These checks used the application state
+  layer on the device. Form validation and undo also have widget coverage.
+- Locking the screen armed a one-minute QA wake alarm. Briefly waking the
+  lock screen preserved the exact deadline. One sleep entry was recorded.
+  The separate test alarm added no entry. Both were dismissed. QA reported
+  no scheduled wake remaining.
+- The installed app showed a sub-minute entry as `0m`. The source now
+  displays `<1m` for positive durations under one minute. No full overnight
+  entry for December 16 was visible. The short test verifies the recording
+  path, but a complete overnight run remains unconfirmed.
+
+## Version 1.6.0+9 · 15 December 2026
 
 ## Live blocker
 
@@ -133,4 +178,4 @@ Use a test account and a build configured with `env/dev.json`.
    reported time and distracting-app total. Revoke access and check the prompt.
 
 See the [roadmap](ROADMAP.md) for unimplemented features such as Google
-sign-in, app blocking, notes uploads, teams and the admin panel.
+sign-in, notes uploads, teams and the admin panel.

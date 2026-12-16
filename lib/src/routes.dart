@@ -1,4 +1,7 @@
 abstract final class Routes {
+  static const planner = '/planner';
+  static const sleep = '/sleep';
+  static const placements = '/placements';
   static const home = '/';
   static const tasks = '/tasks';
   static const focus = '/focus-clock';

@@ -146,10 +146,13 @@ class TasksNotifier extends Notifier<List<Task>> {
       ref.read(notificationServiceProvider);
   SyncService get _sync => ref.read(syncServiceProvider);
 
-  Future<void> _requestReminder(Task task) async {
+  Future<void> _requestSeriesReminders(List<Task> tasks) async {
     final allowed = await _notifications.requestPermission();
     // The task may have been edited, completed or deleted during the prompt.
-    if (allowed && !_disposed && state.contains(task)) _syncReminder(task);
+    if (!allowed || _disposed) return;
+    for (final task in tasks) {
+      if (state.contains(task)) _syncReminder(task);
+    }
   }
 
   void _syncReminder(Task t) {
@@ -169,25 +172,36 @@ class TasksNotifier extends Notifier<List<Task>> {
     DateTime? startAt,
     Duration? duration,
     DateTime? remindAt,
+    int repeatDays = 1,
+    int occurrences = 1,
   }) {
     final trimmed = title.trim();
-    if (trimmed.isEmpty) return false;
+    if (trimmed.isEmpty || occurrences < 1 || occurrences > 30 || repeatDays < 1) return false;
     final now = _now;
-    final day = startAt ?? due;
-    final task = Task(
-      id: now.microsecondsSinceEpoch.toString(),
-      title: trimmed,
-      due: day == null ? null : dateOnly(day),
-      startAt: startAt,
-      duration: startAt == null ? null : duration,
-      remindAt: remindAt,
-      createdAt: now,
-    );
-    _save([task, ...state]);
-    if (remindAt != null) {
-      _requestReminder(task);
+    final day = startAt ?? due ?? (occurrences > 1 ? now : null);
+    final used = state.map((t) => t.id).toSet();
+    var id = now.microsecondsSinceEpoch;
+    final added = <Task>[];
+    for (var i = 0; i < occurrences; i++) {
+      DateTime? shift(DateTime? value) => value == null ? null : DateTime(
+          value.year, value.month, value.day + i * repeatDays, value.hour,
+          value.minute, value.second, value.millisecond, value.microsecond);
+      while (!used.add(id.toString())) { id++; }
+      added.add(Task(
+        id: (id++).toString(),
+        title: trimmed,
+        due: day == null ? null : dateOnly(shift(day)!),
+        startAt: shift(startAt),
+        duration: startAt == null ? null : duration,
+        remindAt: shift(remindAt),
+        createdAt: now,
+      ));
     }
-    _sync.pushTask(task);
+    _save([...added, ...state]);
+    if (remindAt != null) _requestSeriesReminders(added);
+    for (final task in added) {
+      _sync.pushTask(task);
+    }
     return true;
   }
 
@@ -205,7 +219,7 @@ class TasksNotifier extends Notifier<List<Task>> {
     if (!state.any((t) => t.id == saved.id)) return false;
     _save([for (final t in state) t.id == saved.id ? saved : t]);
     if (saved.remindAt != null) {
-      _requestReminder(saved);
+      _requestSeriesReminders([saved]);
     } else {
       _syncReminder(saved);
     }
@@ -374,9 +388,9 @@ List<Task> conflictsWith(
 }
 
 DateTime _roundUp(DateTime t, Duration step) {
-  final ms = step.inMilliseconds;
-  final r = t.millisecondsSinceEpoch % ms;
-  return r == 0 ? t : t.add(Duration(milliseconds: ms - r));
+  final us = step.inMicroseconds;
+  final r = t.microsecondsSinceEpoch % us;
+  return r == 0 ? t : t.add(Duration(microseconds: us - r));
 }
 
 /// Earliest start on [day] where a [duration] block fits between other open
@@ -401,7 +415,7 @@ DateTime? nextFreeSlot({
           t.id != exceptId &&
           !t.done &&
           t.startAt != null &&
-          dateOnly(t.startAt!) == d)
+          t.startAt!.isBefore(close) && t.endAt!.isAfter(open))
       .toList()
     ..sort((a, b) => a.startAt!.compareTo(b.startAt!));
   while (!candidate.add(duration).isAfter(close)) {

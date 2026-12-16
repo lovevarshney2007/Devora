@@ -64,6 +64,7 @@ class MainActivity : FlutterActivity() {
                         )
                         result.success(null)
                     }
+                    "history" -> result.success(SleepHistory.read(c))
                     "status" -> {
                         val p = SleepAlarm.prefs(c)
                         val nm = getSystemService(NotificationManager::class.java)
@@ -107,6 +108,29 @@ class MainActivity : FlutterActivity() {
                                 ),
                             )
                         }
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "devora/focus")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "available" -> result.success(FocusAccessService.available())
+                    "choices" -> Thread {
+                        val apps = runCatching { FocusAccessService.choices(applicationContext) }
+                        runOnUiThread {
+                            apps.fold({ result.success(it) }, { result.error("apps", "Cannot load apps", null) })
+                        }
+                    }.start()
+                    "settings" -> {
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        result.success(null)
+                    }
+                    "sync" -> {
+                        FocusAccessService.sync(applicationContext,
+                            call.argument<Number>("end")?.toLong() ?: 0L,
+                            call.argument<List<String>>("apps").orEmpty())
                         result.success(null)
                     }
                     else -> result.notImplemented()

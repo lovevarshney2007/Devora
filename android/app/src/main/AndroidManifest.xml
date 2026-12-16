@@ -58,6 +58,16 @@
             </intent-filter>
         </receiver>
         <service
+            android:name=".FocusAccessService"
+            android:label="Devora Strict Focus"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService"/>
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/focus_access"/>
+        </service>
+        <service
             android:name=".WakeAudioService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback"/>
@@ -90,6 +100,10 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.HOME"/>
         </intent>
         <!-- Show app names in Screen time (launcher apps only). -->
         <intent>

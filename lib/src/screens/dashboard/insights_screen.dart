@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import '../../routes.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:devora/themes/app_theme.dart';
@@ -33,7 +35,10 @@ class InsightsScreen extends ConsumerWidget {
     final labels = lastSevenDayLabels(today);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Insights')),
+      appBar: AppBar(title: const Text('Insights'), actions: [
+        IconButton(tooltip: 'Sleep analytics', icon: const Icon(Icons.bedtime_outlined),
+          onPressed: () => context.push(Routes.sleep)),
+      ]),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [

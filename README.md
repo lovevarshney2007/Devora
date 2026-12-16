@@ -7,6 +7,36 @@ sheets, attendance, playlists, quizzes, screen time and an auto wake alarm.
 See [feature verification](TESTING.md) for test results and known gaps.
 The [roadmap](ROADMAP.md) tracks implementation and planned work.
 
+## New in 1.7
+
+| Feature | Where to find it | How it works |
+| --- | --- | --- |
+| Daily planner | Home → Tools or the calendar button in Tasks | Choose today or tomorrow, available hours and a 15–60 minute block length. Preview the oldest due tasks first, followed by undated tasks. Uncheck items to skip them. Apply moves each included task to the selected day and time. Existing timed blocks and reminder times stay fixed. |
+| Recurring tasks | New task → Repeat | Create 2–30 occurrences, daily, weekly or every 2–30 days. Each occurrence has its own completion status and reminder. All are created immediately and sync as ordinary tasks. Editing or deleting one changes only that occurrence. |
+| Strict focus | Focus → Strict focus | Android returns you to the home screen when a selected distracting app opens during a running timer. See setup below. |
+| Sleep analytics | Home → Tools or the moon button in Insights | See the last seven days, average per logged day and bedtime and wake history. The last 90 sessions are stored locally. |
+| Placements | Home → Tools → Placements | Track companies, roles, online assessments, interviews, offers, decisions, notes and next dates. Filter by stage and tap a card to edit. Records stay on this device. |
+
+### Strict focus on Android
+
+Enable the switch and review the disclosure. Use **Choose distracting apps**
+to review the list shared with Screen time. Then open **Accessibility settings**
+and enable **Devora Strict Focus**. Blocking is off by default. Pausing,
+stopping or finishing the timer releases the apps. Android must keep the
+accessibility service connected. This is a voluntary focus aid.
+
+Devora uses app window change events and the Android Home action. It does
+not request access to screen contents. The app list stays on the phone.
+The service excludes the home screen, Devora, Settings and the default
+dialer, and skips redirects during detected calls.
+
+### Sleep estimates
+
+Auto wake records an estimate from the first qualifying screen-off to the
+first real alarm or the beginning of sustained unlocked use. The chart
+groups sessions by their end date. Calls and idle time can count toward
+sleep. Test alarms do not create entries. Tracking starts after the update.
+
 ## Auto wake timing on Android
 
 With **Wake me after sleep** enabled, the first screen-off during the night
