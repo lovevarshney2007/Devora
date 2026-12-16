@@ -100,7 +100,8 @@ void main() {
     await t.pumpAndSettle();
 
     expect(find.text('1 of 1 tasks fit'), findsOneWidget);
-    await t.drag(find.byType(ListView).first, const Offset(0, -300));
+    await t.dragUntilVisible(find.text('Prepare'), find.byType(ListView).first,
+        const Offset(0, -200));
     await t.pumpAndSettle();
     expect(find.text('Prepare'), findsOneWidget);
     await t.tap(find.text('Apply plan'));

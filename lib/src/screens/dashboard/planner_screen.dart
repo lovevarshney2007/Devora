@@ -1,3 +1,4 @@
+import '../../state/adaptive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../state/storage.dart';
@@ -44,6 +45,13 @@ class PlannerScreen extends ConsumerStatefulWidget {
 }
 
 class _PlannerState extends ConsumerState<PlannerScreen> {
+  final topic = TextEditingController();
+  @override
+  void dispose() {
+    topic.dispose();
+    super.dispose();
+  }
+
   int offset = 0, start = 6, end = 23, minutes = 30;
   final excluded = <String>{};
   @override
@@ -117,6 +125,41 @@ class _PlannerState extends ConsumerState<PlannerScreen> {
                     style: TextStyle(fontSize: 12)),
               ])),
           const SizedBox(height: 20),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Adaptive planner'),
+            subtitle: const Text(
+                'Move missed blocks now and on app open or return. Find space over 7 days, 06:00–23:00. Reminders move too.'),
+            value: ref.watch(adaptiveProvider),
+            onChanged: ref.read(adaptiveProvider.notifier).enable,
+          ),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: const Text('Smart revision'),
+            subtitle: const Text('Review after 1, 3, 7, 15 and 30 days'),
+            children: [
+              TextField(
+                  controller: topic,
+                  maxLength: 120,
+                  decoration: const InputDecoration(labelText: 'Study topic')),
+              OutlinedButton(
+                  onPressed: () {
+                    final count = ref
+                        .read(adaptiveProvider.notifier)
+                        .scheduleRevision(topic.text);
+                    final message = topic.text.trim().isEmpty
+                        ? 'Enter a study topic'
+                        : count == 0
+                            ? 'Already scheduled'
+                            : 'Added $count revision tasks';
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text(message)));
+                    if (count > 0) topic.clear();
+                  },
+                  child: const Text('Schedule revision')),
+            ],
+          ),
+          const SizedBox(height: 12),
           if (pending.isEmpty)
             const Text(
                 'Add an unscheduled task due by this day to get started.'),

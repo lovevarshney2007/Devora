@@ -1,5 +1,26 @@
 # Devora feature verification
 
+## Version 1.8.0+11
+
+All 121 Flutter tests and six Android unit tests passed on 16 December 2026. Analysis reported 36
+informational Material import deprecations and no errors or warnings.
+
+- Smart revision checks cover calendar rollover, persistence, blank topics and duplicate dates.
+- Adaptive planning checks cover opt-in, missed blocks, overlap avoidance, reminder offsets, completed tasks, next-day rollover and tasks too long to fit.
+- Weekly report checks cover the seven-day boundary, prior period, task totals and question-weighted topic accuracy.
+- The offline bank has 15 questions across three modes. A widget test simulates a missing API key, finishes the Understand set and creates five revision tasks.
+- Live Gemini generation remains unverified. The last live test reported a missing server secret. See [backend setup](#live-blocker). No physical audio, incoming call or overnight test was run for this release.
+
+### Physical phone check
+
+The signed release updated the Android 15 installation in place. Android
+reported 1.8.0 build 11 and the installed APK matched the local SHA-256.
+Insights showed Weekly performance. Daily planner showed Adaptive planner
+and expanding Smart revision exposed Schedule revision. Android reported
+an enabled text field. No real tasks were changed. Offline practice opened
+question 1 of 5 in Understand, Interview and Placement. The phone returned
+to Home without submitting an attempt.
+
 ## Version 1.7.0+10
 
 All 115 Flutter tests and six native Android tests passed. Static analysis

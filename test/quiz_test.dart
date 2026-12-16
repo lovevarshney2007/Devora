@@ -32,6 +32,40 @@ class _FakeApi implements QuizApi {
 }
 
 void main() {
+  testWidgets('missing key offers offline practice and a revision schedule',
+      (t) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final api = _FakeApi()..error = const QuizException('missing API key');
+    await t.pumpWidget(ProviderScope(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        quizApiProvider.overrideWithValue(api),
+      ],
+      child: const MaterialApp(home: QuizScreen()),
+    ));
+    await t.enterText(find.byType(TextField), 'Trees');
+    await t.tap(find.text('Make quiz'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('AI is unavailable'), findsOneWidget);
+    final offline = find.textContaining('Offline practice');
+    await t.ensureVisible(offline);
+    await t.tap(offline);
+    await t.pumpAndSettle();
+    for (final answer in ['Stack', 'BFS', 'O(1)', '11', 'Root']) {
+      await t.tap(find.text(answer));
+      await t.pumpAndSettle();
+      final next = find.text(answer == 'Root' ? 'See result' : 'Next');
+      await t.ensureVisible(next);
+      await t.tap(next);
+      await t.pumpAndSettle();
+    }
+    expect(find.text('5 / 5'), findsOneWidget);
+    await t.tap(find.textContaining('Schedule revision'));
+    await t.pumpAndSettle();
+    expect(find.text('Added 5 revision tasks'), findsOneWidget);
+  });
+
   test('tryParse rejects malformed questions', () {
     expect(QuizQuestion.tryParse({'question': 'x'}), isNull);
     expect(
@@ -105,6 +139,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Revise 1 question'), findsOneWidget);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -350));
+    await tester.pumpAndSettle();
     expect(find.text('1/2'), findsOneWidget);
 
     // Revise: answer right → list clears.

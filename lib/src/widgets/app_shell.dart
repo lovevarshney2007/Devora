@@ -1,3 +1,4 @@
+import '../state/adaptive.dart';
 import '../state/strict_focus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -58,7 +59,10 @@ class _AppShellState extends ConsumerState<AppShell> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(
-      onResume: () => ref.invalidate(strictAccessProvider),
+      onResume: () {
+        ref.invalidate(strictAccessProvider);
+        ref.read(adaptiveProvider.notifier).catchUp();
+      },
       onShow: () {
         // The timer is wall-clock based; refresh it at once on return, and
         // pick up changes made on other devices.
@@ -84,6 +88,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     _sleepAlarm = ref.read(sleepAlarmServiceProvider)
       ..onOpenWake = _checkWakeAlarm;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(adaptiveProvider.notifier).catchUp();
       // Re-apply saved settings so schedules survive app updates.
       ref.read(sleepAlarmProvider.notifier).resync();
       _checkWakeAlarm();

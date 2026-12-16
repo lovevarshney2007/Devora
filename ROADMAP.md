@@ -8,6 +8,10 @@ Target platform: **Android first** (tested on moto g34 5G, Android 15).
 Production-ready means: signed release builds, crash reporting, CI, privacy
 policy, and no secrets inside the app.
 
+## Version 1.8
+
+Smart revision, adaptive planning, a weekly performance comparison and three offline quiz sets are implemented. Live AI generation still needs the Gemini secret on Supabase. See [setup and limits](README.md#new-in-18).
+
 ## Implementation status
 
 See [feature verification](TESTING.md) for the latest checks. Counts and

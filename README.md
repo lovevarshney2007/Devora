@@ -7,6 +7,13 @@ sheets, attendance, playlists, quizzes, screen time and an auto wake alarm.
 See [feature verification](TESTING.md) for test results and known gaps.
 The [roadmap](ROADMAP.md) tracks implementation and planned work.
 
+## New in 1.8
+
+- **Smart revision** opens in Daily planner or from a finished quiz. Schedule a topic once to create five ordinary tasks due after 1, 3, 7, 15 and 30 calendar days. Matching titles on the same date are skipped. Add times or reminders by editing individual tasks.
+- **Adaptive planner** is off by default. Enabling it immediately moves unfinished blocks whose end time has passed. It checks again on app launch and resume. The search covers today and the next six days from 06:00 to 23:00, independently of manual preview hours. It keeps durations, avoids open blocks and leaves tasks in place if nothing fits. Reminders shift with their blocks, falling back to the new start if the reminder time has passed.
+- **Weekly performance** in Insights compares focus minutes and completed tasks over the last seven calendar days with the previous seven. Accuracy and the lowest-scoring topic use the last seven days of available quiz results from the last 30 attempts. Each question carries equal weight.
+- **Offline practice** in AI quiz offers five fixed questions per mode. Choose Understand for data structures, Interview for databases or Placement for aptitude. The topic box and question count only affect live AI generation.
+
 ## New in 1.7
 
 | Feature | Where to find it | How it works |

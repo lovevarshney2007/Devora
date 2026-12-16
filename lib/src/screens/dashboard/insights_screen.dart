@@ -1,3 +1,5 @@
+import '../../state/weekly_report.dart';
+import '../../state/quiz.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../routes.dart';
@@ -25,10 +27,12 @@ class InsightsScreen extends ConsumerWidget {
 
     final weekFocusTotal = weekFocus.fold(Duration.zero, (a, b) => a + b);
     final weekTasksTotal = weekTasks.fold(0, (a, b) => a + b);
-    final allFocus = sessions.fold(Duration.zero, (a, s) => a + s.duration);
-    final avgSession = sessions.isEmpty
+    final report = WeeklyReport(
+        today, tasks, sessions, ref.watch(quizHistoryProvider).attempts);
+    final avgSession = report.sessionCount == 0
         ? Duration.zero
-        : Duration(seconds: allFocus.inSeconds ~/ sessions.length);
+        : report.focus ~/ report.sessionCount;
+    String delta(int n) => n > 0 ? '+$n' : '$n';
     final doneCount = tasks.where((t) => t.done).length;
     final completion =
         tasks.isEmpty ? 0 : (doneCount / tasks.length * 100).round();
@@ -36,8 +40,10 @@ class InsightsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Insights'), actions: [
-        IconButton(tooltip: 'Sleep analytics', icon: const Icon(Icons.bedtime_outlined),
-          onPressed: () => context.push(Routes.sleep)),
+        IconButton(
+            tooltip: 'Sleep analytics',
+            icon: const Icon(Icons.bedtime_outlined),
+            onPressed: () => context.push(Routes.sleep)),
       ]),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -69,6 +75,32 @@ class InsightsScreen extends ConsumerWidget {
                             color: cs.primary)),
                   ],
                 ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          SectionCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SectionHeader('Weekly performance'),
+                Text('Compared with the previous 7 days',
+                    style: Theme.of(context).textTheme.bodySmall),
+                const SizedBox(height: 8),
+                Text(
+                    '${delta(report.focus.inMinutes - report.previousFocus.inMinutes)} min of focus  •  ${delta(report.completed - report.previousCompleted)} tasks done'),
+                const Divider(height: 24),
+                Text(report.answered == 0
+                    ? 'Take a quiz to see your accuracy.'
+                    : 'Quiz accuracy  ${(100 * report.correct / report.answered).round()}%  •  ${report.correct}/${report.answered} correct'),
+                const SizedBox(height: 6),
+                Text(report.weakest != null
+                    ? 'Lowest accuracy in ${report.weakest}. Schedule a review in Daily planner.'
+                    : report.focus < report.previousFocus
+                        ? 'Try one more focus block in your next free slot.'
+                        : report.completed == 0
+                            ? 'Plan one small task for today.'
+                            : 'Keep the momentum with a revision session.'),
               ],
             ),
           ),
@@ -131,7 +163,8 @@ class InsightsScreen extends ConsumerWidget {
                 _Achievement(
                   title: 'Week warrior',
                   description: 'Focus on 5 of the last 7 days',
-                  unlocked: weekFocus.where((d) => d > Duration.zero).length >= 5,
+                  unlocked:
+                      weekFocus.where((d) => d > Duration.zero).length >= 5,
                 ),
                 _Achievement(
                   title: 'Productivity pro',
@@ -179,12 +212,11 @@ class _Achievement extends StatelessWidget {
         ),
       ),
       title: Text(title,
-          style: theme.textTheme.titleMedium?.copyWith(
-              color: unlocked ? cs.onSurface : cs.onSurfaceVariant)),
+          style: theme.textTheme.titleMedium
+              ?.copyWith(color: unlocked ? cs.onSurface : cs.onSurfaceVariant)),
       subtitle: Text(description),
-      trailing: unlocked
-          ? const Icon(Icons.check, color: AppColors.success)
-          : null,
+      trailing:
+          unlocked ? const Icon(Icons.check, color: AppColors.success) : null,
     );
   }
 }

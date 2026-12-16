@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:devora/src/state/quiz.dart';
+import '../../state/practice.dart';
+import '../../state/adaptive.dart';
 import 'package:devora/src/state/storage.dart';
 import 'package:devora/src/widgets/common.dart';
 
@@ -37,19 +39,19 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
       _error = null;
     });
     try {
-      final qs =
-          await ref.read(quizApiProvider).generate(topic, _mode, _count);
+      final qs = await ref.read(quizApiProvider).generate(topic, _mode, _count);
       if (!mounted) return;
       setState(() => _loading = false);
       await Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) =>
-            QuizRunScreen(topic: topic, mode: _mode, questions: qs),
+        builder: (_) => QuizRunScreen(topic: topic, mode: _mode, questions: qs),
       ));
     } on QuizException catch (e) {
       if (mounted) {
         setState(() {
           _loading = false;
-          _error = e.message;
+          _error = e.message.toLowerCase().contains('missing api key')
+              ? 'AI is unavailable. Try the offline set below.'
+              : e.message;
         });
       }
     }
@@ -100,8 +102,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(_mode.description,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant)),
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
                 const SizedBox(height: 12),
                 Row(children: [
                   const Text('Questions'),
@@ -130,6 +132,18 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
             ),
           ),
           const SizedBox(height: 24),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.offline_bolt_outlined),
+            label: Text('Offline practice • ${practiceTopics[_mode]} (5)'),
+            onPressed: _loading
+                ? null
+                : () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => QuizRunScreen(
+                        topic: practiceTopics[_mode]!,
+                        mode: _mode,
+                        questions: practiceSet(_mode)))),
+          ),
+          const SizedBox(height: 12),
           if (history.revise.isNotEmpty) ...[
             Card(
               margin: EdgeInsets.zero,
@@ -316,8 +330,7 @@ class _QuizRunScreenState extends ConsumerState<QuizRunScreen> {
         ),
         const SizedBox(height: 16),
         Text('$_score / $total',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.displaySmall),
+            textAlign: TextAlign.center, style: theme.textTheme.displaySmall),
         const SizedBox(height: 8),
         Text(
           widget.revision
@@ -329,6 +342,19 @@ class _QuizRunScreenState extends ConsumerState<QuizRunScreen> {
                   : '$wrong added to your revise list.',
           textAlign: TextAlign.center,
         ),
+        if (!widget.revision)
+          TextButton.icon(
+              icon: const Icon(Icons.event_repeat),
+              label: const Text('Schedule revision • 1, 3, 7, 15, 30 days'),
+              onPressed: () {
+                final count = ref
+                    .read(adaptiveProvider.notifier)
+                    .scheduleRevision(widget.topic);
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: Text(count == 0
+                        ? 'Already scheduled'
+                        : 'Added $count revision tasks')));
+              }),
         const SizedBox(height: 32),
         FilledButton(
           onPressed: () => Navigator.pop(context),
@@ -358,7 +384,11 @@ class _OptionTile extends StatelessWidget {
           Colors.green.withValues(alpha: 0.12),
           Icons.check_circle
         ),
-      _OptState.wrong => (cs.error, cs.error.withValues(alpha: 0.1), Icons.cancel),
+      _OptState.wrong => (
+          cs.error,
+          cs.error.withValues(alpha: 0.1),
+          Icons.cancel
+        ),
       _OptState.dim => (cs.outlineVariant, null, null),
     };
     return Material(
